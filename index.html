@@ -472,7 +472,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   const IG_OLD = [100000, 200000, 300000, 500000, 750000, 1000000].join();
   const IG_DEF = [25000, 50000, 100000, 200000, 300000, 500000, 1000000];
   let igoals = { levels: IG_DEF.slice(), period: 10, infl: 6, y: null, c: null };
-  let idx = null, mc = null;
+  let idx = null, mc = null, idxAt = 0, moexDown = false;
   const money = {};
   let sha = null, gen = 0, pushing = false, again = false;
   const isBlankDay = d => !d || (!d.tasks.length && !d.top.some(x => x.t || x.d) && !Object.values(d.habits).some(Boolean) && d.englishMin == null && d.funMin == null && !d.energy && !d.mood && !d.win && !d.lesson && !d.blocker && !d.note);
@@ -580,7 +580,16 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   let liveAt = 0;
   async function loadMarket() {
     if (!GH) return;
-    try { const r = await ghRead(MFILE); if (r.data) { const live = quotes?.live ? quotes.q : null; quotes = r.data; if (live && liveAt) Object.assign(quotes.q, live), quotes.live = liveAt; lsSave(); softRender(); } } catch {}
+    try {
+      const r = await ghRead(MFILE); if (!r.data) return;
+      // Робот на GitHub кладёт цены и индекс каждые 20 минут: берём их, если они свежее живых
+      const pt = Date.parse(r.data.pt || "") || 0, live = quotes?.live && liveAt > pt ? quotes.q : null;
+      quotes = r.data;
+      if (live) Object.assign(quotes.q, live), quotes.live = liveAt; else if (pt) quotes.live = pt;
+      const ri = r.data.idx, ra = Date.parse(ri?.at || "") || 0;
+      if (ri?.v > 0 && ra > idxAt) { idx = ri; idxAt = ra; const el = document.getElementById("idx"); if (el) el.outerHTML = idxHtml(); }
+      lsSave(); softRender();
+    } catch {}
   }
   async function livePrices() {
     const tk = [...new Set(holdings.filter(h => h.kind === "share").map(h => h.secid))];
@@ -599,8 +608,8 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
         const gs = rows(g.securities)[0], gm = rows(g.marketdata)[0] || {};
         if (gs) q.GLDRUB_TOM = { n: "Золото, 1 г", p: gm.LAST ?? gs.PREVPRICE, pc: gs.PREVPRICE, k: "gold" };
       }
-      if (Object.keys(q).length) { quotes = quotes || { q: {}, d: {} }; quotes.q = { ...(quotes.q || {}), ...q }; quotes.live = liveAt = Date.now(); lsSave(); softRender(); }
-    } catch {}
+      if (Object.keys(q).length) { quotes = quotes || { q: {}, d: {} }; quotes.q = { ...(quotes.q || {}), ...q }; quotes.live = liveAt = Date.now(); moexDown = false; lsSave(); softRender(); }
+    } catch { moexDown = true; softRender(); }
   }
 
   // ---------- Подсчёты ----------
@@ -911,7 +920,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     <div style="display:grid;gap:20px">
       <div class="dayhead">
         <div><h2>Финансы</h2>
-          <div class="sub num ${stale ? "stale" : ""}">${quotes?.live ? `Цены Мосбиржи на ${new Date(quotes.live).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : "Цены биржи ещё не загружались"}${updText ? ` · дивиденды обновлены ${esc(updText)}` : ""}${stale && updText ? " · давно" : ""}</div>
+          <div class="sub num ${stale ? "stale" : ""}">${quotes?.live ? `Цены Мосбиржи на ${new Date(quotes.live).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : "Цены биржи ещё не загружались"}${moexDown && quotes?.live ? " · Мосбиржа не отвечает этому устройству, цены от робота GitHub (раз в 20 минут)" : ""}${updText ? ` · дивиденды обновлены ${esc(updText)}` : ""}${stale && updText ? " · давно" : ""}</div>
         </div>
         <div class="nav" style="flex-wrap:wrap">${idxHtml()}<button class="btn" data-act="sp-focus">+ Расход</button>${igButton(P)}</div>
       </div>
@@ -1067,9 +1076,9 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     try {
       const x = await (await tfetch(`${ISS}/engines/stock/markets/index/boards/SNDX/securities/IMOEX.json?iss.meta=off&iss.only=marketdata&marketdata.columns=CURRENTVALUE,LASTVALUE,LASTCHANGEPRC,UPDATETIME`, { cache: "no-store" })).json();
       const r = x.marketdata.data[0], v = r?.[0] > 0 ? r[0] : r?.[1]; if (!(v > 0)) return;
-      idx = { v, chp: r[0] > 0 ? r[2] ?? 0 : 0, t: r[0] > 0 ? String(r[3] || "").slice(0, 5) : "закрытие" };
+      idx = { v, chp: r[0] > 0 ? r[2] ?? 0 : 0, t: r[0] > 0 ? String(r[3] || "").slice(0, 5) : "закрытие" }; idxAt = Date.now(); moexDown = false;
       const el = document.getElementById("idx"); if (el) el.outerHTML = idxHtml();
-    } catch {}
+    } catch { moexDown = true; }
   }
   const MCK = "podsnezhnik.mcftr";
   async function loadMc() {
@@ -1432,7 +1441,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   });
   addEventListener("online", () => sync(true));
   setInterval(() => { if (document.visibilityState === "visible") sync(true); }, 60e3);
-  setInterval(() => { if (document.visibilityState === "visible" && tab === "money") livePrices(); }, 5 * 60e3);
+  setInterval(() => { if (document.visibilityState === "visible" && tab === "money") { livePrices(); loadMarket(); } }, 5 * 60e3);
   loadIdx(); setInterval(() => { if (document.visibilityState === "visible" && tab === "money") loadIdx(); }, 30e3);
 
   // Переход на новый день, если страница открыта с вечера
