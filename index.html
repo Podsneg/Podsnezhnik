@@ -364,6 +364,42 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   .bar i { transition: width .4s ease; }
   .habit, .top-row, .task { transition: background-color .15s ease; }
 }
+
+/* План и быстрые действия */
+.quick-actions, .goal-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.status { text-decoration:none; min-height:32px; }
+.date-picker { min-width:0; max-width:9.5em; color-scheme:inherit; }
+.plan-card { border-inline-start:3px solid var(--accent); }
+.plan-card .field + .field { margin-top:12px; }
+.plan-card .btn { text-decoration:none; }
+.plan-summary p { margin:0; overflow-wrap:anywhere; white-space:pre-wrap; }
+.plan-summary p + p { margin-top:6px; color:var(--muted); }
+.goal-editor { display:grid; gap:10px; }
+.goal-entry { padding:12px 0; border-top:1px solid var(--line); display:grid; gap:8px; }
+.goal-entry:first-of-type { margin-top:12px; }
+.goal-entry label { display:flex; align-items:center; gap:8px; }
+.goal-entry input[type="checkbox"] { width:20px; height:20px; accent-color:var(--accent); }
+.journal-entry + .journal-entry { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
+.journal-entry p { white-space:pre-wrap; overflow-wrap:anywhere; margin:4px 0 0; }
+.tablewrap .pf th:first-child, .tablewrap .pf td:first-child {
+  position:sticky; left:0; z-index:1; background:var(--surface);
+}
+@media (max-width:560px) {
+  .wrap { grid-template-columns:minmax(0, 1fr); }
+  .top, #view, .tabs, #view .col { min-width:0; }
+  #view > div, #view .grid, #view .col, #view .card { grid-template-columns:minmax(0, 1fr); }
+  #view .add input { min-width:0; width:0; flex:1; }
+  #view .dayhead > *, #view .card > * { min-width:0; }
+  #view .nav { flex-wrap:wrap; }
+  .habit { grid-template-columns:auto minmax(0, 1fr) auto; }
+  .habit > * { min-width:0; overflow-wrap:anywhere; }
+  .tabs { width:100%; justify-content:space-between; order:3; overflow-x:auto; }
+  .tabs a { flex:1 0 auto; text-align:center; padding:10px 4px; font-size:13px; }
+  .quick-actions .btn { min-height:42px; }
+  .tablewrap .pf th:first-child, .tablewrap .pf td:first-child {
+    min-width:76px; max-width:100px; overflow-wrap:anywhere;
+  }
+}
 </style>
 </head>
 <body>
@@ -384,9 +420,10 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       <a href="#today" data-tab="today">День</a>
       <a href="#week" data-tab="week">Неделя</a>
       <a href="#goals" data-tab="goals">Цели</a>
+      <a href="#journal" data-tab="journal">Дневник</a>
       <a href="#money" data-tab="money">Финансы</a>
     </nav>
-    <div class="status num" id="status" data-s="busy">Загружаю записи…</div>
+    <a class="status num" id="status" data-s="busy" href="#sync" aria-live="polite">Загружаю записи…</a>
   </header>
   <div class="banner" id="banner" hidden></div>
   <main id="view"></main>
@@ -432,6 +469,9 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   // ---------- Состояние ----------
   let db = null, local = false;
   const days = {};
+  const weekPlans = {};
+  const personalGoals = {};
+  const clearedDays = new Set();
   const dirty = new Set();
   let cur = todayIso();
   let tab = "today";
@@ -474,10 +514,12 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   let igoals = { levels: IG_DEF.slice(), period: 10, infl: 6, y: null, c: null };
   let idx = null, mc = null, idxAt = 0, moexDown = false;
   const money = {};
-  let sha = null, gen = 0, pushing = false, again = false;
+  let sha = null, syncBase = null, syncJob = null, connecting = false;
+  const changedAt = new Map();
+  let gen = 0;
   const isBlankDay = d => !d || (!d.tasks.length && !d.top.some(x => x.t || x.d) && !Object.values(d.habits).some(Boolean) && d.englishMin == null && d.funMin == null && !d.energy && !d.mood && !d.win && !d.lesson && !d.blocker && !d.note);
-  const snapshot = () => ({ v: 1, updated: new Date().toISOString(), days: Object.fromEntries(Object.entries(days).filter(([, d]) => !isBlankDay(d))), holdings, cash, gold, igoals, money: Object.fromEntries(Object.entries(money).filter(([, m]) => m.inc.some(x => x.a != null) || m.log.length || m.del.length || Object.values(m.exp).some(v => v != null) || m.inv != null)) });
-  const lsSave = () => { try { localStorage.setItem(LS, JSON.stringify({ ...snapshot(), quotes, sha, dirty: [...dirty] })); return true; } catch { return false; } };
+  const snapshot = () => ({ v: 1, updated: new Date().toISOString(), days: Object.fromEntries(Object.entries(days).filter(([, d]) => !isBlankDay(d))), clearedDays: [...clearedDays], weekPlans, personalGoals, holdings, cash, gold, igoals, money: Object.fromEntries(Object.entries(money).filter(([, m]) => m.inc.some(x => x.a != null) || m.log.length || m.del.length || Object.values(m.exp).some(v => v != null) || m.inv != null)) });
+  const lsSave = () => { try { localStorage.setItem(LS, JSON.stringify({ ...snapshot(), quotes, sha, syncBase, dirty: [...dirty] })); return true; } catch { return false; } };
   const lsLoad = () => { try { return JSON.parse(localStorage.getItem(LS) || "{}"); } catch { return {}; } };
   const normHold = items => Array.isArray(items) ? items.filter(h => h && typeof h.secid === "string").map(h => ({ secid: h.secid, kind: ["share", "bond", "gold"].includes(h.kind) ? h.kind : "share", qty: Number.isFinite(h.qty) ? h.qty : null, avg: Number.isFinite(h.avg) ? h.avg : null })) : [];
   const normMon = (k, o) => {
@@ -487,21 +529,133 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const del = Array.isArray(o?.del) ? o.del.map(String).slice(-500) : [];
     return { month: k, del, inc: Array.isArray(o?.inc) ? o.inc.map(x => ({ id: String(x.id || uid()), t: String(x.t ?? ""), a: Number.isFinite(x.a) ? x.a : null })) : [], log: log.filter(x => !del.includes(x.id)), exp: {}, inv: Number.isFinite(o?.inv) ? o.inv : null };
   };
-  // Если месяц правили и здесь, и на другом устройстве, записи журнала объединяются, а не затирают друг друга
-  const mergeMon = (loc, rem) => {
-    const del = [...new Set([...loc.del, ...rem.del])].slice(-500);
-    const seen = new Set(), log = [];
-    [...loc.log, ...rem.log].forEach(x => { if (!seen.has(x.id) && !del.includes(x.id)) { seen.add(x.id); log.push(x); } });
-    const inc = loc.inc.some(x => x.a != null) ? loc.inc : rem.inc;
-    return { ...loc, inc, inv: loc.inv ?? rem.inv, del, log };
+  const same = (a, b) => {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && same(a[k], b[k]));
   };
+
+  function mergeEntries(base, local, remote, id) {
+    const byId = items => new Map((items || []).map(x => [x[id], x]));
+    const b = byId(base), l = byId(local), r = byId(remote);
+    return [...new Set([...r.keys(), ...l.keys()])]
+      .map(k => mergeValue(b.get(k), l.get(k), r.get(k)))
+      .filter(x => x !== undefined);
+  }
+
+  function mergeValue(base, local, remote, field) {
+    if (same(local, base)) return remote;
+    if (same(remote, base) || same(local, remote)) return local;
+    if (local === undefined || remote === undefined) return undefined;
+    if (Array.isArray(local) && Array.isArray(remote)) {
+      if (field === "holdings") return mergeEntries(base, local, remote, "secid");
+      if (["tasks", "inc", "log"].includes(field)) return mergeEntries(base, local, remote, "id");
+      if (field === "top") return local.map((x, i) => mergeValue(base?.[i], x, remote[i]));
+      if (field === "del") return [...new Set([...local, ...remote])];
+    }
+    const record = value => value && typeof value === "object" && !Array.isArray(value);
+    if (record(local) && record(remote)) {
+      return Object.fromEntries([...new Set([...Object.keys(remote), ...Object.keys(local)])]
+        .map(k => [k, mergeValue(base?.[k], local[k], remote[k], k)]));
+    }
+    // Одновременная правка одного поля: сохраняется значение отправляющего устройства.
+    return local;
+  }
+
+  function pathsFor(data) {
+    const paths = new Map();
+    if (!data) return paths;
+    for (const date of data.clearedDays || []) paths.set("days/" + date, null);
+    for (const [section, prefix] of [["days", "days/"], ["money", "money/"], ["weekPlans", "week/"], ["personalGoals", "goals/"]]) {
+      Object.entries(data[section] || {}).forEach(([key, value]) => paths.set(prefix + key, value));
+    }
+    for (const [field, path] of [["holdings", "portfolio/holdings"], ["cash", "cash"], ["gold", "gold"], ["igoals", "igoals"]]) {
+      if (Object.hasOwn(data, field)) paths.set(path, data[field]);
+    }
+    return paths;
+  }
+
+  function mergePath(path, base, local, remote) {
+    if (same(local, base)) return remote;
+    if (same(remote, base) || same(local, remote)) return local;
+    if (path.startsWith("days/")) {
+      const date = path.slice(5);
+      if (base === undefined && (local === null || remote === null)) return null;
+      const normalize = value => norm(date, { habits: {}, ...value });
+      const day = mergeValue(normalize(base), normalize(local), normalize(remote));
+      return isBlankDay(day) ? null : day;
+    }
+    if (path.startsWith("money/")) {
+      const month = path.slice(6);
+      const monthData = mergeValue(normMon(month, base), normMon(month, local), normMon(month, remote));
+      monthData.log = monthData.log.filter(x => !monthData.del.includes(x.id));
+      return monthData;
+    }
+    if (path === "portfolio/holdings") return mergeValue(base || [], local || [], remote || [], "holdings");
+    if (path === "cash" || path === "gold") {
+      const blank = path === "cash" ? { broker: null, hand: null } : { g: null, avg: null };
+      return mergeValue({ ...blank, ...base }, { ...blank, ...local }, { ...blank, ...remote });
+    }
+    return mergeValue(base, local, remote);
+  }
+
+  function writePath(data, path, value) {
+    const slash = path.indexOf("/");
+    const section = path.slice(0, slash), key = path.slice(slash + 1);
+    if (section === "days") {
+      if (value) data.days[key] = value;
+      else {
+        delete data.days[key];
+        if (value === null) data.clearedDays.push(key);
+      }
+    } else if (section === "money" || section === "week" || section === "goals") {
+      const target = section === "week" ? data.weekPlans : section === "goals" ? data.personalGoals : data.money;
+      if (value !== undefined) target[key] = value;
+    } else if (value !== undefined) {
+      data[path === "portfolio/holdings" ? "holdings" : path] = value;
+    }
+  }
+
+  function reconcile(remote, hasBaseline) {
+    const local = pathsFor(snapshot()), upstream = pathsFor(remote), base = pathsFor(syncBase);
+    const result = { days: {}, clearedDays: [], money: {}, weekPlans: {}, personalGoals: {} };
+    for (const path of new Set([...local.keys(), ...upstream.keys(), ...base.keys(), ...dirty])) {
+      const before = base.get(path), mine = local.get(path), theirs = upstream.get(path);
+      let value = theirs;
+      if (dirty.has(path)) value = mergePath(path, before, mine, theirs);
+      else if (!hasBaseline && theirs === undefined && mine !== undefined) value = mine;
+      else if (hasBaseline && path.startsWith("days/") && before && theirs === undefined) value = null;
+      if (!same(value, theirs)) dirty.add(path); else dirty.delete(path);
+      writePath(result, path, value);
+    }
+    return result;
+  }
+
   function applyData(data) {
     if (!data || typeof data !== "object") return;
-    Object.entries(data.days || {}).forEach(([k, v]) => { if (!dirty.has("days/" + k)) days[k] = norm(k, v); });
+    if (Array.isArray(data.clearedDays)) data.clearedDays.forEach(k => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || dirty.has("days/" + k)) return;
+      clearedDays.add(k);
+      delete days[k];
+    });
+    Object.entries(data.days || {}).forEach(([k, v]) => {
+      if (dirty.has("days/" + k)) return;
+      clearedDays.delete(k);
+      days[k] = norm(k, v);
+    });
+    Object.entries(data.weekPlans || {}).forEach(([k, v]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || dirty.has("week/" + k)) return;
+      weekPlans[k] = { focus: String(v?.focus ?? "").slice(0, 180), outcome: String(v?.outcome ?? "").slice(0, 320) };
+    });
+    Object.entries(data.personalGoals || {}).forEach(([k, v]) => {
+      if (!/^[a-z0-9-]+$/.test(k) || dirty.has("goals/" + k)) return;
+      personalGoals[k] = v ? { title: String(v.title ?? "").slice(0, 140), next: String(v.next ?? "").slice(0, 200), done: !!v.done } : null;
+    });
     if (!dirty.has("portfolio/holdings") && Array.isArray(data.holdings)) holdings = normHold(data.holdings);
     if (!dirty.has("gold") && data.gold && typeof data.gold === "object") gold = { g: Number.isFinite(data.gold.g) ? data.gold.g : null, avg: Number.isFinite(data.gold.avg) ? data.gold.avg : null };
     if (!dirty.has("cash") && data.cash && typeof data.cash === "object") cash = { broker: Number.isFinite(data.cash.broker) ? data.cash.broker : null, hand: Number.isFinite(data.cash.hand) ? data.cash.hand : null };
-    Object.entries(data.money || {}).forEach(([k, v]) => { const r = normMon(k, v); money[k] = dirty.has("money/" + k) && money[k] ? mergeMon(money[k], r) : r; });
+    Object.entries(data.money || {}).forEach(([k, v]) => { if (!dirty.has("money/" + k)) money[k] = normMon(k, v); });
     if (!dirty.has("igoals") && data.igoals && typeof data.igoals === "object") {
       const lv = Array.isArray(data.igoals.levels) ? [...new Set(data.igoals.levels.filter(x => Number.isFinite(x) && x > 0))].sort((a, b) => a - b) : IG_DEF.slice();
       const g = data.igoals, fin = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi ? v : null;
@@ -524,55 +678,109 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     if (r.status === 401) throw new Error("токен не подходит или истёк");
     if (!r.ok) throw new Error("GitHub ответил " + r.status);
     const j = await r.json();
-    return { sha: j.sha, data: j.content ? JSON.parse(b64d(j.content)) : null };
+    if (!j.sha || j.encoding !== "base64" || typeof j.content !== "string") {
+      throw new Error("не удалось прочитать файл записей целиком");
+    }
+    const data = JSON.parse(b64d(j.content));
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("неверный формат файла записей");
+    return { sha: j.sha, data };
   }
   async function pull() {
-    const r = await ghRead(FILE); sha = r.sha;
-    // Записи, которые есть только на этом устройстве и так и не ушли в репозиторий, отправляются заново
-    if (r.data) {
-      const rd = r.data.days || {}, rm = r.data.money || {};
-      Object.entries(days).forEach(([k, d]) => { if (!rd[k] && !isBlankDay(d)) dirty.add("days/" + k); });
-      Object.entries(money).forEach(([k, m]) => { const known = new Set([...(rm[k]?.log || []).map(x => String(x.id)), ...(rm[k]?.del || []).map(String)]); if (m.log.some(x => !known.has(x.id) && !x.id.startsWith("m-"))) dirty.add("money/" + k); });
+    const remote = await ghRead(FILE);
+    if (remote.sha === sha && syncBase) return;
+    if (!remote.sha && sha) throw new Error("файл записей больше недоступен");
+    const result = reconcile(remote.data, syncBase !== null);
+    const pending = [...dirty];
+    dirty.clear();
+    for (const [current, next] of [[days, result.days], [money, result.money], [weekPlans, result.weekPlans], [personalGoals, result.personalGoals]]) {
+      Object.keys(current).forEach(key => { if (!Object.hasOwn(next, key)) delete current[key]; });
     }
-    applyData(r.data); lsSave();
-  }
-  async function push() {
-    if (!GH) { lsSave() ? setStatus("ok", "Сохранено на этом устройстве") : setStatus("err", "Браузер не даёт сохранять"); return; }
-    if (pushing) { again = true; return; }
-    pushing = true; const g = gen;
-    try {
-      for (let i = 0; i < 3; i++) {
-        const body = { message: "Подснежник: " + todayIso(), content: b64e(JSON.stringify(snapshot())) };
-        if (sha) body.sha = sha;
-        const r = await tfetch(ghUrl(FILE), { method: "PUT", headers: { ...ghHdr(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        if (r.ok) { sha = (await r.json()).content.sha; if (gen === g) dirty.clear(); break; }
-        if (r.status === 409 || r.status === 422) { await pull(); if (i === 2) throw new Error("не удалось записать, попробуйте ещё раз"); continue; }
-        if (r.status === 401) throw new Error("токен не подходит или истёк");
-        throw new Error("GitHub ответил " + r.status);
-      }
-      lsSave();
-      setStatus(dirty.size ? "busy" : "ok", dirty.size ? "Сохраняю…" : "Синхронизировано в " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }));
-    } catch (e) { lsSave(); setStatus("err", "Нет синхронизации: " + e.message); }
-    pushing = false;
-    if (again || dirty.size) { again = false; clearTimeout(flushTimer); flushTimer = setTimeout(push, 2000); }
-  }
-  let lastSync = 0;
-  async function sync(quiet) {
-    if (!GH || pushing) return;
-    lastSync = Date.now();
-    try {
-      await pull();
-      if (dirty.size) await push(); else setStatus("ok", "Синхронизировано в " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }));
-      if (quiet) softRender(); else render();
-    } catch (e) { setStatus("err", "Нет синхронизации: " + e.message); }
-  }
-  function save(...dates) { savePath(...dates.map(d => "days/" + d)); }
-  function savePath(...paths) {
-    paths.forEach(p => dirty.add(p)); gen++;
+    clearedDays.clear();
+    applyData(result);
+    pending.forEach(path => dirty.add(path));
+    sha = remote.sha;
+    syncBase = remote.data;
     lsSave();
+  }
+
+  async function push() {
+    for (let attempt = 0; attempt < 3 && dirty.size; attempt++) {
+      const sent = JSON.stringify(snapshot());
+      const versions = new Map([...dirty].map(path => [path, changedAt.get(path)]));
+      const body = { message: "Подснежник: " + todayIso(), content: b64e(sent) };
+      if (sha) body.sha = sha;
+      const r = await tfetch(ghUrl(FILE), {
+        method: "PUT", headers: { ...ghHdr(), "Content-Type": "application/json" }, body: JSON.stringify(body)
+      });
+      if (r.ok) {
+        sha = (await r.json()).content.sha;
+        syncBase = JSON.parse(sent);
+        versions.forEach((version, path) => {
+          if (changedAt.get(path) === version) {
+            changedAt.delete(path);
+            dirty.delete(path);
+          }
+        });
+        return;
+      }
+      if (r.status === 409 || r.status === 422) {
+        const previous = sha;
+        await pull();
+        if (sha !== previous && attempt < 2) continue;
+        throw new Error("GitHub отклонил запись (" + r.status + ")");
+      }
+      if (r.status === 401) throw new Error("токен не подходит или истёк");
+      if (r.status === 403 || r.status === 404) throw new Error("проверьте доступ на запись в закрытый репозиторий");
+      throw new Error("GitHub ответил " + r.status);
+    }
+  }
+
+  let lastSync = 0;
+  function sync(quiet) {
+    if (!GH || connecting) return Promise.resolve(false);
+    if (syncJob) return syncJob;
+    lastSync = Date.now();
+    syncJob = (async () => {
+      try {
+        await pull();
+        if (dirty.size) await push();
+        if (dirty.size) {
+          clearTimeout(flushTimer);
+          flushTimer = setTimeout(() => sync(true), 1500);
+          setStatus("busy", "Сохраняю…");
+        } else {
+          setStatus("ok", "Синхронизировано в " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }));
+        }
+        if (quiet) softRender(); else render();
+        return true;
+      } catch (e) {
+        setStatus("err", "Нет синхронизации: " + e.message);
+        return false;
+      } finally {
+        lsSave();
+        syncJob = null;
+      }
+    })();
+    return syncJob;
+  }
+  function save(...dates) {
+    dates.forEach(date => {
+      if (isBlankDay(days[date])) clearedDays.add(date);
+      else clearedDays.delete(date);
+    });
+    savePath(...dates.map(date => "days/" + date));
+  }
+  function savePath(...paths) {
+    gen++;
+    paths.forEach(path => { dirty.add(path); changedAt.set(path, gen); });
+    const saved = lsSave();
+    if (!GH) {
+      setStatus(saved ? "ok" : "err", saved ? "Сохранено на этом устройстве" : "Браузер не даёт сохранять");
+      return;
+    }
     setStatus("busy", "Сохраняю…");
     clearTimeout(flushTimer);
-    flushTimer = setTimeout(push, 1500);
+    flushTimer = setTimeout(() => sync(true), 1500);
   }
 
   // ---------- Биржа ----------
@@ -638,10 +846,23 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 
   // ---------- Отрисовка ----------
   const view = document.getElementById("view");
+  const planFor = week => (weekPlans[week] ||= { focus: "", outcome: "" });
+
+  function downloadBackup() {
+    const file = new Blob([JSON.stringify(snapshot(), null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "podsnezhnik-" + todayIso() + ".json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   function renderToday() {
     const d = day(cur), sc = dayScore(cur);
-    const isToday = cur === todayIso();
+    const isToday = cur === todayIso(), week = weekPlans[weekStart(cur)];
     const qDay = daysBetween(QUARTER.start, cur) + 1, qLen = daysBetween(QUARTER.start, QUARTER.end);
     const prev = addDays(cur, -1);
     const carry = (days[prev]?.tasks || []).filter(t => !t.done && !t.moved).length;
@@ -659,14 +880,24 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
         <div class="nav">
           <button class="btn" data-act="prev" aria-label="Предыдущий день">←</button>
           ${isToday ? "" : `<button class="btn" data-act="today">Сегодня</button>`}
+          <input class="btn date-picker" type="date" data-day-picker aria-label="Перейти к дате" value="${cur}">
           <button class="btn" data-act="next" aria-label="Следующий день">→</button>
         </div>
       </div>
       <div class="pills num">
-        <span class="pill ${sc.total && sc.done === sc.total ? "good" : ""}">Ритм <b>${sc.done} из ${sc.total}</b></span>
+        <span class="pill ${sc.total && sc.done === sc.total ? "good" : ""}">Ритм <b id="rhythm-pill">${sc.done} из ${sc.total}</b></span>
         <span class="pill ${sc.tTotal && sc.tDone === sc.tTotal ? "good" : ""}">Задачи <b>${sc.tDone} из ${sc.tTotal}</b></span>
         <span class="pill">Главное <b>${d.top.filter(x => x.d && x.t).length} из ${d.top.filter(x => x.t).length || 3}</b></span>
       </div>
+      <div class="quick-actions" role="group" aria-label="Быстрые действия">
+        <button class="btn" data-act="task-focus">+ Задача</button>
+        <button class="btn" data-act="journal-focus">Дневник</button>
+        <button class="btn" data-act="daily-expense">+ Расход</button>
+      </div>
+      ${week?.focus ? `<section class="card plan-card plan-summary" aria-labelledby="h-today-week">
+        <div class="card-h"><h3 id="h-today-week">Фокус недели</h3><button class="btn ghost" data-act="open-week">Открыть неделю</button></div>
+        <p>${esc(week.focus)}</p>${week.outcome ? `<p>${esc(week.outcome)}</p>` : ""}
+      </section>` : ""}
       <div class="grid">
         <div class="col">
           <section class="card" aria-labelledby="h-top">
@@ -703,7 +934,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 
         <div class="col">
           <section class="card" aria-labelledby="h-rhythm">
-            <div class="card-h"><h3 id="h-rhythm">Ритм дня</h3><span class="meta num">${sc.done} из ${sc.total} по плану</span></div>
+            <div class="card-h"><h3 id="h-rhythm">Ритм дня</h3><span class="meta num"><span id="rhythm-card">${sc.done} из ${sc.total}</span> по плану</span></div>
             <div class="habits">
               ${habitsSorted.map(h => {
                 const on = !!d.habits[h.id], pl = planned(h, cur);
@@ -736,6 +967,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   let weekOf = null;
   function renderWeek() {
     const ws = weekStart(weekOf || cur), st = weekStats(ws), we = addDays(ws, 6), t = todayIso();
+    const plan = weekPlans[ws];
     const funTile = st.funDays ? lvl(300 - st.fun, 0, -120) : "";
     const cell = (h, s) => {
       const on = days[s]?.habits[h.id], pl = planned(h, s);
@@ -755,6 +987,11 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
           <button class="btn" data-act="wnext" aria-label="Следующая неделя">→</button>
         </div>
       </div>
+      <section class="card plan-card" aria-labelledby="h-week-plan">
+        <div class="card-h"><h3 id="h-week-plan">План недели</h3></div>
+        <div class="field"><label for="week-focus">Фокус недели</label><input id="week-focus" class="report" style="min-height:0" data-week-field="focus" data-week="${ws}" maxlength="180" value="${esc(plan?.focus)}"></div>
+        <div class="field"><label for="week-outcome">Какой результат хочу получить</label><textarea id="week-outcome" class="report" style="min-height:0" rows="2" data-week-field="outcome" data-week="${ws}" maxlength="320">${esc(plan?.outcome)}</textarea></div>
+      </section>
       <div class="tiles">
         <div class="tile ${lvl(st.workout, 3, 2)}"><span class="k">Тренировки</span><span class="v">${st.workout}<small> из 3</small></span><span class="t">по плану пн, ср, пт</span></div>
         <div class="tile ${lvl(st.english, 5, 3)}"><span class="k">Английский</span><span class="v">${st.english}<small> из 5</small></span><span class="t num">${st.enMin ? hm(st.enMin) + " за неделю" : "минуты не отмечены"}</span></div>
@@ -794,7 +1031,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     L.push(`Пятничный разбор · неделя ${fmtShort(ws)} – ${fmtShort(addDays(ws, 6))}`);
     L.push(`Тренировки: ${st.workout} из 3`);
     L.push(`Английский: ${st.english} из 5 занятий${st.enMin ? ", " + hm(st.enMin) : ""}`);
-    L.push(`Отбой в 23:00: ${st.sleep} из 7`);
+    L.push(`Отбой в 23:00: ${st.sleep} из 7 (цель — 5)`);
     L.push(`Развлечения: ${st.funDays ? hm(st.fun) + " (лимит 5 ч), отмечено дней: " + st.funDays : "не отмечены"}`);
     L.push(`Финансы горных проектов: ${st.finance ? "было" : "не было"}`);
     L.push(`Задачи: ${st.tDone} из ${st.tTotal}`);
@@ -803,12 +1040,43 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       const rows = st.list.filter(s => days[s]?.[k]).map(s => `— ${DOW[wd(s)]}: ${days[s][k].trim()}`);
       if (rows.length) { L.push(""); L.push(title); L.push(...rows); }
     };
+    const plan = weekPlans[ws];
+    if (plan?.focus) L.push("", "Фокус недели: " + plan.focus);
+    if (plan?.outcome) L.push("Запланированный результат: " + plan.outcome);
     pick("win", "Что получилось:"); pick("lesson", "Чему научился:"); pick("blocker", "Что мешало:");
     return L.join("\n");
   }
 
+  let journalQuery = "";
+  const journalFields = [["win", "Получилось"], ["lesson", "Научился"], ["blocker", "Мешало"], ["note", "Заметки"]];
+  function journalEntries() {
+    const query = journalQuery.trim().toLocaleLowerCase("ru");
+    return Object.keys(days).sort().reverse().flatMap(date => {
+      const d = days[date], fields = journalFields.filter(([key]) => d[key].trim());
+      if (!fields.length && !d.energy && !d.mood) return [];
+      if (query && !fields.some(([key]) => d[key].toLocaleLowerCase("ru").includes(query))) return [];
+      const scores = [d.energy ? "Энергия " + d.energy + "/5" : "", d.mood ? "Настроение " + d.mood + "/5" : ""].filter(Boolean).join(" · ");
+      return [`<article class="journal-entry">
+        <h3><button class="btn" data-act="goto" data-d="${esc(date)}">${esc(fmtLong(date))} ${esc(date.slice(0, 4))}</button></h3>
+        ${scores ? `<p class="meta">${esc(scores)}</p>` : ""}
+        ${fields.map(([key, title]) => `<p><strong>${title}</strong> · ${esc(d[key])}</p>`).join("")}
+      </article>`];
+    }).join("") || `<p class="empty">${query ? "Совпадений нет." : "Записей пока нет."}</p>`;
+  }
+  function renderJournal() {
+    view.innerHTML = `<div style="display:grid;gap:20px">
+      <div class="dayhead"><h2>Дневник</h2><button class="btn primary" data-act="write-journal">Запись на сегодня</button></div>
+      <section class="card">
+        <div class="field"><label for="journal-search">Поиск по записям</label><input id="journal-search" type="search" class="report" style="min-height:0" value="${esc(journalQuery)}"></div>
+        <div id="journal-entries">${journalEntries()}</div>
+      </section>
+    </div>`;
+  }
+
   function renderGoals() {
     const t = todayIso(), qLen = daysBetween(QUARTER.start, QUARTER.end);
+    const currentPlan = weekPlans[weekStart(t)];
+    const weekButton = currentPlan?.focus || currentPlan?.outcome ? "Открыть план этой недели" : "В план этой недели";
     const passed = Math.max(0, Math.min(qLen, daysBetween(QUARTER.start, t) + 1));
     const inQ = Object.keys(days).filter(s => s >= QUARTER.start && s < QUARTER.end);
     const cnt = id => inQ.filter(s => days[s].habits[id]).length;
@@ -818,6 +1086,19 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     view.innerHTML = `
     <div style="display:grid;gap:20px">
       <div class="dayhead"><div><h2>Цели</h2><div class="sub">Первый квартал: ${esc(fmtShort(QUARTER.start))} – ${esc(fmtShort(QUARTER.end))} ${parse(QUARTER.end).getFullYear()}. Задача квартала: привычки, а не рывок.</div></div></div>
+      <section class="card plan-card" aria-labelledby="h-my-goals">
+        <div class="card-h"><h3 id="h-my-goals">Мои цели</h3></div>
+        <form class="goal-editor" data-form="goal">
+          <div class="field"><label for="goal-title">Новая цель</label><input id="goal-title" class="report" style="min-height:0" required maxlength="140"></div>
+          <div class="field"><label for="goal-next">Ближайший шаг</label><input id="goal-next" class="report" style="min-height:0" maxlength="200"></div>
+          <div class="goal-actions"><button class="btn primary" type="submit">Добавить цель</button></div>
+        </form>
+        ${Object.entries(personalGoals).filter(([, g]) => g).sort(([, a], [, b]) => Number(a.done) - Number(b.done)).map(([id, g]) => `<div class="goal-entry">
+          <label><input type="checkbox" data-goal-done="${esc(id)}" ${g.done ? "checked" : ""}> <strong>${esc(g.title)}</strong></label>
+          <div class="field"><label for="goal-step-${esc(id)}">Ближайший шаг</label><input id="goal-step-${esc(id)}" class="report" style="min-height:0" data-goal-step="${esc(id)}" maxlength="200" value="${esc(g.next)}"></div>
+          <div class="goal-actions">${g.done ? "" : `<button class="btn" data-act="goal-to-week" data-id="${esc(id)}">${weekButton}</button>`}</div>
+        </div>`).join("")}
+      </section>
       <div class="grid">
         <section class="card" aria-labelledby="h-q">
           <div class="card-h"><h3 id="h-q">Квартал в цифрах</h3><span class="meta num">день ${passed} из ${qLen}</span></div>
@@ -851,7 +1132,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
   const TAX = 0.87;
   const NAMES = { SBER: "Сбербанк", SBERP: "Сбербанк, преф.", SIBN: "Газпром нефть", MDMG: "Мать и дитя", T: "Т-Технологии", CHMF: "Северсталь", YDEX: "Яндекс", X5: "X5", ROSN: "Роснефть", NVTK: "Новатэк", DOMRF: "ДОМ.РФ", PLZL: "Полюс" };
-  let monthOf = todayIso().slice(0, 7);
+  let monthOf = todayIso().slice(0, 7), expenseDay = null;
   const ymAdd = (ym, n) => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
   const ymName = ym => { const [y, m] = ym.split("-").map(Number); const t = new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1)); return t[0].toUpperCase() + t.slice(1).replace(" г.", ""); };
   const mblank = ym => ({ month: ym, inc: [{ id: uid(), t: "Зарплата", a: null }], log: [], del: [], exp: {}, inv: null });
@@ -883,6 +1164,8 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     });
     const val = rows.reduce((a, r) => a + (r.val || 0), 0);
     const known = rows.filter(r => r.cost != null && r.val != null && r.qty > 0);
+    const invested = rows.reduce((a, r) => a + (r.cost || 0), 0);
+    const missingQuotes = rows.filter(r => r.qty > 0 && r.val == null).length;
     const cost = known.reduce((a, r) => a + r.cost, 0), valKnown = known.reduce((a, r) => a + r.val, 0);
     const noAvg = rows.filter(r => r.qty > 0 && r.cost == null).length;
     const day = rows.reduce((a, r) => a + r.day, 0);
@@ -896,7 +1179,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     G.val = G.p != null ? gg * G.p : null; G.cost = gavg != null ? gg * gavg : null;
     G.pnl = G.val != null && G.cost != null ? G.val - G.cost : null; G.day = G.p != null && G.pc ? gg * (G.p - G.pc) : 0;
     const outside = cashH + (G.val || 0);
-    return { rows, val, cost, valKnown, noAvg, day, past, fwd, upcoming, cashB, cashH, acct, G, outside, all: acct + outside };
+    return { rows, val, cost, invested, missingQuotes, valKnown, noAvg, day, past, fwd, upcoming, cashB, cashH, acct, G, outside, all: acct + outside };
   }
 
   function renderMoney() {
@@ -926,7 +1209,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       </div>
 
       <div class="tiles">
-        <div class="tile"><span class="k">Портфель</span><span class="big">${rub(P.acct)}</span><span class="t num">${P.cashB ? "со свободными на счёте · " : ""}вложено ${rub(P.cost)}${P.noAvg ? ` · без средней цены: ${P.noAvg}` : ""}</span></div>
+        <div class="tile"><span class="k">Портфель</span><span class="big">${P.missingQuotes && !P.acct ? "—" : rub(P.acct)}</span><span class="t num">${P.cashB ? "со свободными на счёте · " : ""}вложено ${rub(P.invested)}${P.missingQuotes ? ` · без котировки: ${P.missingQuotes}` : ""}${P.noAvg ? ` · без средней цены: ${P.noAvg}` : ""}</span></div>
         <div class="tile ${P.day > 0 ? "good" : P.day < 0 ? "bad" : ""}"><span class="k">За день</span><span class="v ${cls(P.day)}">${srub(P.day)}</span><span class="t num">${spct(dayPct)}</span></div>
         <div class="tile ${P.valKnown - P.cost > 0 ? "good" : P.valKnown - P.cost < 0 ? "bad" : ""}"><span class="k">Прибыль</span><span class="v ${cls(P.valKnown - P.cost)}">${P.cost ? srub(P.valKnown - P.cost) : "—"}</span><span class="t num">${P.cost ? spct((P.valKnown - P.cost) / P.cost) + (P.noAvg ? " · по бумагам со средней ценой" : "") : "впишите средние цены"}</span></div>
         <div class="tile"><span class="k">Дивиденды за 12 мес</span><span class="v">${rub(P.past)}</span><span class="t num">впереди за 12 мес ≈ ${rub(P.fwd)} · после НДФЛ 13 %</span></div>
@@ -1040,7 +1323,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const shown = spMore ? list : list.slice(0, 12);
     const groups = []; shown.forEach(x => { const g = groups[groups.length - 1]; if (g && g.d === x.d) g.items.push(x); else groups.push({ d: x.d, items: [x] }); });
     const dsum = d => list.filter(x => x.d === d).reduce((a, x) => a + x.a, 0);
-    const defDate = isCur ? t : monthOf + "-01";
+    const defDate = expenseDay || (isCur ? t : monthOf + "-01");
     return `<section class="card sp-card" aria-labelledby="h-sp" id="sp">
         <div class="card-h"><h3 id="h-sp">Расходы</h3>
           <div class="nav"><button class="btn" data-act="mprev" aria-label="Предыдущий месяц">←</button><span class="num" style="min-width:120px;text-align:center;font-weight:500">${esc(ymName(monthOf))}</span><button class="btn" data-act="mnext" aria-label="Следующий месяц">→</button></div></div>
@@ -1063,7 +1346,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
           </div>
           <div>
             ${spCat ? `<div class="sp-chips" style="margin-bottom:8px"><button aria-pressed="true" data-act="sp-cat" data-c="${esc(spCat)}">${esc(spCat)} ✕</button></div>` : ""}
-            ${groups.length ? `<ul class="sp-log">${groups.map(g => `<li class="dh"><span>${esc(g.d === t ? "Сегодня" : g.d === addDays(t, -1) ? "Вчера" : fmtShort(g.d))}</span><span>${rub(dsum(g.d))}</span></li>${g.items.map(x => `<li class="it ${x.id === spNew ? "new" : ""}"><span class="w">${esc(x.t || x.c)}${x.t ? `<small>${esc(x.c)}</small>` : ""}</span><span class="a">${rub(x.a)}</span><button class="icon" data-act="sp-del" data-id="${x.id}" aria-label="Удалить расход ${rub(x.a)}">✕</button></li>`).join("")}`).join("")}</ul>
+            ${groups.length ? `<ul class="sp-log">${groups.map(g => `<li class="dh"><span>${esc(g.d === t ? "Сегодня" : g.d === addDays(t, -1) ? "Вчера" : fmtShort(g.d))}</span><span>${rub(dsum(g.d))}</span></li>${g.items.map(x => `<li class="it ${x.id === spNew ? "new" : ""}"><span class="w">${esc(x.t || x.c)}${x.t ? `<small>${esc(x.c)}</small>` : ""}</span><span class="a">${rub(x.a, 2)}</span><button class="icon" data-act="sp-del" data-id="${x.id}" aria-label="Удалить расход ${rub(x.a)}">✕</button></li>`).join("")}`).join("")}</ul>
             ${list.length > 12 ? `<button class="btn ghost" data-act="sp-more">${spMore ? "Свернуть" : `Показать все ${list.length}`}</button>` : ""}` : `<p class="empty">${spCat ? "В этой категории пока пусто." : "Впишите сумму и нажмите «Записать» — всё сложится само."}</p>`}
           </div>
         </div>
@@ -1228,45 +1511,66 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
           <p class="hint" id="gh-msg" role="status"></p>
         </form>
       </section>
+      <section class="card" aria-labelledby="h-backup">
+        <div class="card-h"><h3 id="h-backup">Резервная копия</h3></div>
+        <button class="btn" data-act="backup">Скачать записи в JSON</button>
+        <p class="hint">Файл содержит личные записи, цели и финансы. Токен GitHub в него не входит.</p>
+      </section>
       <section class="card" aria-labelledby="h-tok">
         <div class="card-h"><h3 id="h-tok">Как получить токен</h3></div>
         <ol class="rules">
           <li>Откройте <a href="https://github.com/settings/personal-access-tokens/new">создание токена на GitHub</a>.</li>
           <li>Repository access: Only select repositories, выберите podsnezhnik-data.</li>
           <li>Permissions → Repository permissions → Contents: Read and write.</li>
-          <li>Срок действия поставьте подольше, создайте токен и вставьте его сюда.</li>
+          <li>Задайте срок действия токена и вставьте его в поле выше.</li>
         </ol>
         <p class="hint">Токен хранится только в этом браузере и уходит только на api.github.com.</p>
       </section>
     </div>`;
   }
   async function ghConnect() {
+    if (connecting || syncJob) return;
     const msg = document.getElementById("gh-msg");
-    const owner = document.getElementById("gh-owner").value.trim(), repo = document.getElementById("gh-repo").value.trim() || "podsnezhnik-data";
+    const owner = document.getElementById("gh-owner").value.trim();
+    const repo = document.getElementById("gh-repo").value.trim() || "podsnezhnik-data";
     const token = document.getElementById("gh-tok").value.trim() || GH?.token;
     if (!owner || !token) { msg.textContent = "Впишите логин и токен"; return; }
-    const prev = GH; GH = { owner, repo, token }; msg.textContent = "Проверяю…";
+    const previous = GH;
+    const sameRepo = previous && previous.owner.toLowerCase() === owner.toLowerCase() && previous.repo.toLowerCase() === repo.toLowerCase();
+    if (previous && !sameRepo) { msg.textContent = "Сначала отключите текущий репозиторий."; return; }
+    connecting = true;
+    GH = { owner, repo, token };
+    msg.textContent = "Проверяю доступ…";
     try {
       const r = await tfetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, { headers: ghHdr(), cache: "no-store" });
       if (r.status === 401) throw new Error("токен не подходит");
       if (!r.ok) throw new Error("репозиторий не найден или токен к нему не допущен");
-      if ((await r.json()).private === false) throw new Error("репозиторий открытый, его видят все. Нужен закрытый");
-      try { localStorage.setItem(GHK, JSON.stringify(GH)); } catch {}
-      sha = null;
-      Object.entries(days).forEach(([k, d]) => { if (!isBlankDay(d)) dirty.add("days/" + k); });
-      Object.entries(money).forEach(([k, m]) => { if (m.log.length || m.inc.some(x => x.a != null) || m.inv != null) dirty.add("money/" + k); });
-      await pull(); if (dirty.size) await push();
-      banner.hidden = true; loadMarket(); livePrices();
-      location.hash = "today";
-    } catch (e) { GH = prev; msg.textContent = "Не получилось: " + e.message; }
+      const repository = await r.json();
+      if (repository.private !== true) throw new Error("для личных записей нужен закрытый репозиторий");
+      if (repository.permissions?.push === false) throw new Error("нет доступа на запись в репозиторий");
+      await ghRead(FILE);
+      localStorage.setItem(GHK, JSON.stringify(GH));
+    } catch (e) {
+      GH = previous;
+      msg.textContent = "Не получилось: " + e.message;
+      return;
+    } finally {
+      connecting = false;
+    }
+    const ok = await sync(true);
+    banner.hidden = true;
+    render();
+    const ready = document.getElementById("gh-msg");
+    if (ready) ready.textContent = ok ? "Первый обмен завершён." : statusEl.textContent;
+    loadMarket(); livePrices();
   }
 
   function render() {
     document.querySelectorAll(".tabs a").forEach(a => { if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    if (tab === "week") renderWeek(); else if (tab === "goals") renderGoals(); else if (tab === "money") renderMoney(); else if (tab === "sync") renderSync(); else renderToday();
+    if (tab === "week") renderWeek(); else if (tab === "goals") renderGoals(); else if (tab === "journal") renderJournal(); else if (tab === "money") renderMoney(); else if (tab === "sync") renderSync(); else renderToday();
   }
   const typing = () => { const a = document.activeElement; return a && view.contains(a) && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type !== "checkbox")); };
-  let pendingRender = false;
+  let pendingRender = false, focusJournal = false;
   const igTyping = () => { const a = document.activeElement; return igDlg.open && igDlg.contains(a) && a.tagName === "INPUT" && a.type !== "range"; };
   const softRender = () => { if (igDlg.open && !igTyping()) renderIG(); if (typing()) { pendingRender = true; return; } render(); };
   view.addEventListener("focusout", () => setTimeout(() => { if (pendingRender && !typing()) { pendingRender = false; render(); } }, 0));
@@ -1275,7 +1579,27 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   view.addEventListener("click", e => {
     const b = e.target.closest("[data-act]"); if (!b) return;
     const a = b.dataset.act, d = day(cur);
-    if (a === "prev") { cur = addDays(cur, -1); render(); }
+    if (a === "backup") downloadBackup();
+    else if (a === "task-focus" || a === "journal-focus") {
+      const field = document.getElementById(a === "task-focus" ? "new-task" : "f-win");
+      field.scrollIntoView({ block: "center" });
+      field.focus({ preventScroll: true });
+    }
+    else if (a === "daily-expense") { expenseDay = cur; location.hash = "money"; }
+    else if (a === "open-week") { weekOf = cur; location.hash = "week"; }
+    else if (a === "write-journal") { cur = todayIso(); focusJournal = true; location.hash = "today"; }
+    else if (a === "goal-to-week") {
+      const g = personalGoals[b.dataset.id], ws = weekStart(todayIso());
+      if (!g) return;
+      const plan = planFor(ws);
+      if (!plan.focus && !plan.outcome) {
+        plan.focus = g.title; plan.outcome = g.next;
+        savePath("week/" + ws);
+      }
+      weekOf = ws;
+      location.hash = "week";
+    }
+    else if (a === "prev") { cur = addDays(cur, -1); render(); }
     else if (a === "next") { cur = addDays(cur, 1); render(); }
     else if (a === "today") { cur = todayIso(); render(); }
     else if (a === "wprev") { weekOf = addDays(weekStart(weekOf || cur), -7); render(); }
@@ -1298,7 +1622,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     }
     else if (a === "scale") { const k = b.dataset.k, v = Number(b.dataset.v); d[k] = d[k] === v ? 0 : v; save(cur); render(); }
     else if (a === "gh-sync") { setStatus("busy", "Синхронизирую…"); sync(false); }
-    else if (a === "gh-off") { GH = null; sha = null; try { localStorage.removeItem(GHK); } catch {} banner.hidden = false; banner.innerHTML = 'Записи сейчас хранятся только в этом браузере. <a href="#sync">Подключите GitHub</a>, чтобы они были на всех устройствах.'; setStatus("ok", "На этом устройстве"); render(); }
+    else if (a === "gh-off") { if (syncJob || connecting) return; GH = null; sha = null; syncBase = null; try { localStorage.removeItem(GHK); } catch {} lsSave(); banner.hidden = false; banner.innerHTML = 'Записи сейчас хранятся только в этом браузере. <a href="#sync">Подключите GitHub</a>, чтобы они были на всех устройствах.'; setStatus("ok", "На этом устройстве"); render(); }
     else if (a === "h-del") { const i = +b.dataset.i, h = holdings[i]; if (!h) return; holdings.splice(i, 1); savePath("portfolio/holdings"); render(); }
     else if (a === "ig-open") igOpen();
     else if (a === "sp-focus") { const cur0 = todayIso().slice(0, 7); if (monthOf !== cur0) { monthOf = cur0; render(); } const el = document.getElementById("sp-amt"); if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus({ preventScroll: true }); } }
@@ -1319,7 +1643,12 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 
   view.addEventListener("change", e => {
     const el = e.target, d = day(cur);
-    if (el.dataset.habit) { d.habits[el.dataset.habit] = el.checked; save(cur); render(); }
+    if (el.hasAttribute("data-day-picker") && el.value) { cur = el.value; render(); }
+    else if (el.dataset.goalDone) {
+      const id = el.dataset.goalDone, g = personalGoals[id];
+      if (g) { g.done = el.checked; savePath("goals/" + id); }
+    }
+    else if (el.dataset.habit) { d.habits[el.dataset.habit] = el.checked; save(cur); render(); }
     else if (el.dataset.taskCheck) { const t = d.tasks.find(x => x.id === el.dataset.taskCheck); if (t) { t.done = el.checked; save(cur); render(); } }
     else if (el.dataset.topCheck != null) { d.top[+el.dataset.topCheck].d = el.checked; save(cur); render(); }
     else if (el.dataset.hf || el.dataset.cash || el.dataset.gold || el.dataset.incA || el.dataset.exp || el.dataset.inv) { setTimeout(() => { if (!typing()) render(); else pendingRender = true; }, 0); }
@@ -1327,13 +1656,30 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 
   view.addEventListener("input", e => {
     const el = e.target, d = day(cur);
-    if (el.dataset.field) { d[el.dataset.field] = el.value; save(cur); }
+    if (el.id === "journal-search") {
+      journalQuery = el.value;
+      document.getElementById("journal-entries").innerHTML = journalEntries();
+    }
+    else if (el.dataset.weekField) {
+      planFor(el.dataset.week)[el.dataset.weekField] = el.value;
+      savePath("week/" + el.dataset.week);
+      const report = document.getElementById("report");
+      if (report) report.value = reportText(el.dataset.week, weekStats(el.dataset.week));
+    }
+    else if (el.dataset.goalStep) {
+      const id = el.dataset.goalStep, g = personalGoals[id];
+      if (g) { g.next = el.value; savePath("goals/" + id); }
+    }
+    else if (el.dataset.field) { d[el.dataset.field] = el.value; save(cur); }
     else if (el.dataset.topText != null) { d.top[+el.dataset.topText].t = el.value; save(cur); }
     else if (el.dataset.metric) {
       const k = el.dataset.metric, v = el.value === "" ? null : Math.max(0, Math.min(1440, Math.round(Number(el.value))));
       d[k] = Number.isFinite(v) ? v : null;
-      if (k === "englishMin" && d[k] != null) setHabit("english", d[k] >= 45);
-      if (k === "funMin" && d[k] != null) setHabit("screen", d[k] <= 45);
+      if (k === "englishMin") setHabit("english", d[k] != null && d[k] >= 45);
+      if (k === "funMin") setHabit("screen", d[k] != null && d[k] <= 45);
+      const { done, total } = dayScore(cur), pill = document.getElementById("rhythm-pill");
+      pill.textContent = document.getElementById("rhythm-card").textContent = done + " из " + total;
+      pill.closest(".pill").classList.toggle("good", total > 0 && done === total);
       save(cur);
     }
     else if (el.dataset.gold) {
@@ -1371,11 +1717,21 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   }
 
   view.addEventListener("submit", e => {
+    if (e.target.dataset.form === "goal") {
+      e.preventDefault();
+      const title = document.getElementById("goal-title").value.trim();
+      if (!title) return;
+      const id = uid();
+      personalGoals[id] = { title, next: document.getElementById("goal-next").value.trim(), done: false };
+      savePath("goals/" + id); render();
+      document.getElementById("goal-title").focus();
+      return;
+    }
     if (e.target.dataset.form === "gh") { e.preventDefault(); ghConnect(); return; }
     if (e.target.dataset.form === "spend") {
       e.preventDefault();
       const inp = document.getElementById("sp-amt"), a = Math.round(Number(String(inp.value).replace(/\s/g, "").replace(",", ".")) * 100) / 100;
-      if (!(a > 0)) { inp.focus(); return; }
+      if (!Number.isFinite(a) || a <= 0) { inp.focus(); return; }
       const c = document.getElementById("sp-cat").value, t = document.getElementById("sp-note").value.trim();
       let d = document.getElementById("sp-date").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) d = todayIso();
       const ym = d.slice(0, 7), id = uid();
@@ -1409,8 +1765,22 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   // ---------- Вкладки ----------
   function route() {
     const h = location.hash.slice(1);
-    tab = ["today", "week", "goals", "money", "sync"].includes(h) ? h : "today";
+    tab = ["today", "week", "goals", "journal", "money", "sync"].includes(h) ? h : "today";
+    const enteringExpense = tab === "money" && expenseDay;
+    if (enteringExpense) monthOf = expenseDay.slice(0, 7);
     render();
+    expenseDay = null;
+    if (focusJournal && tab === "today") {
+      const field = document.getElementById("f-win");
+      field.scrollIntoView({ block: "center" });
+      field.focus({ preventScroll: true });
+    }
+    focusJournal = false;
+    if (enteringExpense) {
+      const field = document.getElementById("sp-amt");
+      field.scrollIntoView({ block: "center" });
+      field.focus({ preventScroll: true });
+    }
   }
   window.addEventListener("hashchange", route);
 
@@ -1420,12 +1790,12 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const c = lsLoad();
     applyData(c);
     if (c.quotes) quotes = c.quotes;
-    if (c.sha) sha = c.sha;
+    if (GH && c.sha) sha = c.sha;
+    if (GH && c.syncBase) syncBase = c.syncBase;
     (c.dirty || []).forEach(p => dirty.add(p));
   }
   route();
-  statusEl.style.cursor = "pointer"; statusEl.title = "Синхронизация";
-  statusEl.addEventListener("click", () => { location.hash = "sync"; });
+  statusEl.title = "Синхронизация и резервная копия";
   if (!GH) {
     banner.hidden = false;
     banner.innerHTML = 'Записи сейчас хранятся только в этом браузере. <a href="#sync">Подключите GitHub</a>, чтобы они были на всех устройствах.';
@@ -1437,7 +1807,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   }
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") { if (Date.now() - lastSync > 15000) sync(true); if (Date.now() - liveAt > 30 * 60e3) { loadMarket(); livePrices(); } }
-    else if (dirty.size) { clearTimeout(flushTimer); push(); }
+    else if (dirty.size && GH) { clearTimeout(flushTimer); sync(true); }
   });
   addEventListener("online", () => sync(true));
   setInterval(() => { if (document.visibilityState === "visible") sync(true); }, 60e3);
