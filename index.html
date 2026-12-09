@@ -499,10 +499,15 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 .menu-open:hover { background: #d9e8ef; }
 .top :focus-visible, .site-menu :focus-visible { outline: 2px solid #ff7b51; outline-offset: 3px; }
 .site-menu {
-  position: fixed; inset: 0 0 0 auto; margin: 0;
+  position: fixed; inset: 0 0 auto auto; margin: 0;
   width: min(100%, 520px); max-width: none; height: 100%; max-height: none;
+  height: 100dvh;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 0; border: 0; background: #eff5f8; color: #132836; color-scheme: light;
 }
+:root:has(.site-menu[open]) { overflow-y: hidden; }
 .site-menu::backdrop { background: #0b1c29aa; }
 .menu-inner { min-height: 100%; padding: max(16px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) 22px; display: flex; flex-direction: column; }
 .menu-head { display: flex; align-items: center; justify-content: space-between; min-height: 52px; border-bottom: 1px solid #aebfc9; }
@@ -1804,13 +1809,14 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   const menuOpen = document.getElementById("menu-open");
   menuOpen.addEventListener("click", () => {
     siteMenu.showModal();
+    siteMenu.scrollTop = 0;
     menuOpen.setAttribute("aria-expanded", "true");
   });
   siteMenu.addEventListener("close", () => menuOpen.setAttribute("aria-expanded", "false"));
   siteMenu.addEventListener("click", e => {
     if (e.target.closest('a[href^="#"]')) {
       siteMenu.close();
-      window.scrollTo(0, 0);
+      requestAnimationFrame(() => window.scrollTo(0, 0));
     } else if (e.target === siteMenu) siteMenu.close();
   });
 
