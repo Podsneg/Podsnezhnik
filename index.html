@@ -423,9 +423,11 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     display: grid;
     width: 100%;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0;
+    gap: 2px;
+    border-radius: 14px;
   }
-  .tabs a { display: grid; place-items: center; min-height: 44px; padding: 4px 1px; font-size: 13px; }
+  .tabs a { display: grid; place-items: center; min-height: 44px; padding: 4px 1px; font-size: 13px; border-radius: 9px; }
+  .tabs a[aria-current="page"] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
   .book-add { grid-template-columns: minmax(0, 1fr); }
   .book-row select { min-height:44px; }
   #view .nav { flex-wrap: wrap; }
