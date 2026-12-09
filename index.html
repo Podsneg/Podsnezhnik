@@ -141,7 +141,6 @@ input[type="checkbox"]:checked::after { border-color: var(--surface); }
 .metric input { width: 64px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: var(--surface); text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Дневник */
-.scales { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .scale { display: grid; gap: 6px; }
 .scale .lbl { font-size: 13px; color: var(--muted); }
 .seg { display: flex; gap: 4px; }
@@ -179,8 +178,7 @@ table.wk thead th.today button { background: var(--ink); color: var(--surface); 
 .notes { display: grid; gap: 10px; }
 .note { display: grid; grid-template-columns: 70px 1fr; gap: 10px; font-size: 14px; }
 .note .d { color: var(--muted); font-variant-numeric: tabular-nums; }
-.note p { margin: 0; }
-.note .lab { color: var(--muted); }
+.note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .report { width: 100%; min-height: 220px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 10px 12px; font: 13px/1.5 var(--font-body); }
 
 /* Цели */
@@ -364,7 +362,6 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 }
 
 /* План и быстрые действия */
-.quick-actions, .goal-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .status { text-decoration:none; min-height:32px; }
 .date-picker { min-width:0; max-width:9.5em; color-scheme:inherit; }
 .plan-card { border-inline-start:3px solid var(--accent); }
@@ -372,6 +369,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 .plan-card .btn { text-decoration:none; }
 .plan-summary p { margin:0; overflow-wrap:anywhere; white-space:pre-wrap; }
 .plan-summary p + p { margin-top:6px; color:var(--muted); }
+.goal-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .goal-editor { display:grid; gap:10px; }
 .goal-entry { padding:12px 0; border-top:1px solid var(--line); display:grid; gap:8px; }
 .goal-entry:first-of-type { margin-top:12px; }
@@ -427,7 +425,6 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   .tablewrap .pf :is(th, td):first-child { min-width: 76px; max-width: 100px; overflow-wrap: anywhere; }
   dialog.ig { max-height: min(90dvh, 920px); }
   .today-view { gap: 12px; }
-  .today-view > .pills, .today-view .quick-actions [data-act="task-focus"], .today-view .quick-actions [data-act="journal-focus"] { display: none; }
 }
 </style>
 </head>
@@ -449,7 +446,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       <a href="#today" data-tab="today">День</a>
       <a href="#week" data-tab="week">Неделя</a>
       <a href="#goals" data-tab="goals">Цели</a>
-      <a href="#journal" data-tab="journal">Дневник</a>
+      <a href="#journal" data-tab="journal">Заметки</a>
       <a href="#money" data-tab="money">Финансы</a>
     </nav>
     <a class="status num" id="status" data-s="busy" href="#sync" aria-live="polite">Загружаю записи…</a>
@@ -470,7 +467,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     { id: "sleep",   name: "Отбой в 23:00", sub: "вчера вечером", days: ALL },
     { id: "screen",  name: "Развлечения до 45 минут", sub: "YouTube, ленты, игры", days: ALL, metric: "funMin", unit: "мин" },
     { id: "finance", name: "Финансы горных проектов", sub: "2 часа: NPV, DCF, JORC", days: [6] },
-    { id: "review",  name: "Пятничный разбор", sub: "отчёт из вкладки «Неделя» в чат", days: [5] },
+    { id: "review",  name: "Итоги недели", sub: "отчёт во вкладке «Неделя»", days: [5] },
   ];
   const LADDER = [
     { y: 2029, age: "28 лет", role: "Горный аналитик", det: "Первая роль на стороне инвестора, английский B2, доход от $4000 в месяц" },
@@ -862,13 +859,11 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const c = id => list.filter(s => days[s]?.habits[id]).length;
     const sum = k => list.reduce((a, s) => a + (Number(days[s]?.[k]) || 0), 0);
     const tasks = list.flatMap(s => (days[s]?.tasks || []).filter(t => !t.moved));
-    const en = list.map(s => days[s]?.energy).filter(Boolean);
     const funDays = list.filter(s => days[s] && days[s].funMin != null).length;
     return {
       list, workout: c("workout"), english: c("english"), sleep: c("sleep"), finance: c("finance"),
       enMin: sum("englishMin"), fun: sum("funMin"), funDays,
       tDone: tasks.filter(t => t.done).length, tTotal: tasks.length,
-      energy: en.length ? en.reduce((a, b) => a + b, 0) / en.length : null,
     };
   }
   const lvl = (v, good, ok) => v >= good ? "good" : v >= ok ? "warn" : "bad";
@@ -897,7 +892,6 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const carry = (days[prev]?.tasks || []).filter(t => !t.done && !t.moved).length;
     const tasks = d.tasks.slice().sort((a, b) => (a.moved - b.moved) || (a.done - b.done) || (b.p - a.p));
     const habitsSorted = HABITS.slice().sort((a, b) => planned(b, cur) - planned(a, cur));
-    const scaleBtns = (k, v) => [1,2,3,4,5].map(n => `<button type="button" data-act="scale" data-k="${k}" data-v="${n}" aria-pressed="${v === n}">${n}</button>`).join("");
 
     view.innerHTML = `
     <div class="today-view">
@@ -911,17 +905,8 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
           ${isToday ? "" : `<button class="btn" data-act="today">Сегодня</button>`}
           <input class="btn date-picker" type="date" data-day-picker aria-label="Перейти к дате" value="${cur}">
           <button class="btn" data-act="next" aria-label="Следующий день">→</button>
+          <button class="btn" data-act="daily-expense">+ Расход</button>
         </div>
-      </div>
-      <div class="pills num">
-        <span class="pill ${sc.total && sc.done === sc.total ? "good" : ""}">Ритм <b id="rhythm-pill">${sc.done} из ${sc.total}</b></span>
-        <span class="pill ${sc.tTotal && sc.tDone === sc.tTotal ? "good" : ""}">Задачи <b>${sc.tDone} из ${sc.tTotal}</b></span>
-        <span class="pill">Главное <b>${d.top.filter(x => x.d && x.t).length} из ${d.top.filter(x => x.t).length || 3}</b></span>
-      </div>
-      <div class="quick-actions" role="group" aria-label="Быстрые действия">
-        <button class="btn" data-act="task-focus">+ Задача</button>
-        <button class="btn" data-act="journal-focus">Дневник</button>
-        <button class="btn" data-act="daily-expense">+ Расход</button>
       </div>
       ${week?.focus ? `<section class="card plan-card plan-summary" aria-labelledby="h-today-week">
         <div class="card-h"><h3 id="h-today-week">Фокус недели</h3><button class="btn ghost" data-act="open-week">Открыть неделю</button></div>
@@ -978,15 +963,8 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
           </section>
 
           <section class="card" aria-labelledby="h-journal">
-            <div class="card-h"><h3 id="h-journal">Дневник</h3><span class="meta">две минуты перед сном</span></div>
-            <div class="scales">
-              <div class="scale"><span class="lbl">Энергия</span><div class="seg" role="group" aria-label="Энергия от 1 до 5">${scaleBtns("energy", d.energy)}</div></div>
-              <div class="scale"><span class="lbl">Настроение</span><div class="seg" role="group" aria-label="Настроение от 1 до 5">${scaleBtns("mood", d.mood)}</div></div>
-            </div>
-            <div class="field"><label for="f-win">Что получилось</label><textarea id="f-win" data-field="win" rows="2">${esc(d.win)}</textarea></div>
-            <div class="field"><label for="f-lesson">Чему научился</label><textarea id="f-lesson" data-field="lesson" rows="2">${esc(d.lesson)}</textarea></div>
-            <div class="field"><label for="f-blocker">Что мешало</label><textarea id="f-blocker" data-field="blocker" rows="2">${esc(d.blocker)}</textarea></div>
-            <div class="field"><label for="f-note">Заметки</label><textarea id="f-note" data-field="note" rows="3">${esc(d.note)}</textarea></div>
+            <div class="card-h"><h3 id="h-journal">Рабочие заметки</h3></div>
+            <div class="field"><textarea id="f-note" data-field="note" rows="3" aria-label="Рабочие заметки" placeholder="Решения, ссылки, детали">${esc(d.note)}</textarea></div>
           </section>
         </div>
       </div>
@@ -1005,7 +983,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       if (pl) return `<span class="dot plan" title="По плану"></span>`;
       return `<span class="dot none"></span>`;
     };
-    const notes = st.list.filter(s => days[s] && (days[s].win || days[s].blocker || days[s].lesson));
+    const notes = st.list.filter(s => days[s]?.note.trim());
     view.innerHTML = `
     <div style="display:grid;gap:20px">
       <div class="dayhead">
@@ -1026,7 +1004,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
         <div class="tile ${lvl(st.english, 5, 3)}"><span class="k">Английский</span><span class="v">${st.english}<small> из 5</small></span><span class="t num">${st.enMin ? hm(st.enMin) + " за неделю" : "минуты не отмечены"}</span></div>
         <div class="tile ${lvl(st.sleep, 5, 3)}"><span class="k">Отбой в 23:00</span><span class="v">${st.sleep}<small> из 7</small></span><span class="t">цель: пять дней</span></div>
         <div class="tile ${funTile}"><span class="k">Развлечения</span><span class="v num">${st.funDays ? (st.fun / 60).toFixed(1).replace(".", ",") : "—"}<small> ч</small></span><span class="t">лимит 5 ч · отмечено дней: ${st.funDays}</span></div>
-        <div class="tile"><span class="k">Задачи</span><span class="v">${st.tDone}<small> из ${st.tTotal}</small></span><span class="t">${st.energy ? "энергия в среднем " + st.energy.toFixed(1).replace(".", ",") : "энергия не отмечена"}</span></div>
+        <div class="tile"><span class="k">Задачи</span><span class="v">${st.tDone}<small> из ${st.tTotal}</small></span></div>
       </div>
       <section class="card" aria-labelledby="h-wk">
         <div class="card-h"><h3 id="h-wk">Ритм по дням</h3><span class="meta">нажмите на день, чтобы открыть его</span></div>
@@ -1040,15 +1018,11 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       </section>
       <div class="grid">
         <section class="card" aria-labelledby="h-notes">
-          <div class="card-h"><h3 id="h-notes">Из дневника</h3></div>
-          ${notes.length ? `<div class="notes">${notes.map(s => { const d = days[s]; return `<div class="note"><span class="d">${DOW[wd(s)]}, ${parse(s).getDate()}</span><div>
-            ${d.win ? `<p><span class="lab">Получилось:</span> ${esc(d.win)}</p>` : ""}
-            ${d.lesson ? `<p><span class="lab">Научился:</span> ${esc(d.lesson)}</p>` : ""}
-            ${d.blocker ? `<p><span class="lab">Мешало:</span> ${esc(d.blocker)}</p>` : ""}</div></div>`; }).join("")}</div>` : `<p class="empty">Записей за эту неделю пока нет.</p>`}
+          <div class="card-h"><h3 id="h-notes">Заметки за неделю</h3></div>
+          ${notes.length ? `<div class="notes">${notes.map(date => `<div class="note"><span class="d">${DOW[wd(date)]}, ${parse(date).getDate()}</span><p>${esc(days[date].note)}</p></div>`).join("")}</div>` : `<p class="empty">Записей за эту неделю пока нет.</p>`}
         </section>
         <section class="card" aria-labelledby="h-rep">
-          <div class="card-h"><h3 id="h-rep">Пятничный разбор</h3><button class="btn primary" data-act="copy">Скопировать отчёт</button></div>
-          <p class="hint">Скопируйте и отправьте в чат с Claude. Скриншот экранного времени приложите отдельно.</p>
+          <div class="card-h"><h3 id="h-rep">Отчёт за неделю</h3><button class="btn primary" data-act="copy">Скопировать отчёт</button></div>
           <textarea class="report" id="report" readonly aria-label="Текст отчёта">${esc(reportText(ws, st))}</textarea>
         </section>
       </div>
@@ -1057,14 +1031,13 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 
   function reportText(ws, st) {
     const L = [];
-    L.push(`Пятничный разбор · неделя ${fmtShort(ws)} – ${fmtShort(addDays(ws, 6))}`);
+    L.push(`Отчёт · неделя ${fmtShort(ws)} – ${fmtShort(addDays(ws, 6))}`);
     L.push(`Тренировки: ${st.workout} из 3`);
     L.push(`Английский: ${st.english} из 5 занятий${st.enMin ? ", " + hm(st.enMin) : ""}`);
     L.push(`Отбой в 23:00: ${st.sleep} из 7 (цель — 5)`);
     L.push(`Развлечения: ${st.funDays ? hm(st.fun) + " (лимит 5 ч), отмечено дней: " + st.funDays : "не отмечены"}`);
     L.push(`Финансы горных проектов: ${st.finance ? "было" : "не было"}`);
     L.push(`Задачи: ${st.tDone} из ${st.tTotal}`);
-    if (st.energy) L.push(`Энергия в среднем: ${st.energy.toFixed(1).replace(".", ",")} из 5`);
     const pick = (k, title) => {
       const rows = st.list.filter(s => days[s]?.[k]).map(s => `— ${DOW[wd(s)]}: ${days[s][k].trim()}`);
       if (rows.length) { L.push(""); L.push(title); L.push(...rows); }
@@ -1072,7 +1045,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const plan = weekPlans[ws];
     if (plan?.focus) L.push("", "Фокус недели: " + plan.focus);
     if (plan?.outcome) L.push("Запланированный результат: " + plan.outcome);
-    pick("win", "Что получилось:"); pick("lesson", "Чему научился:"); pick("blocker", "Что мешало:");
+    pick("note", "Рабочие заметки:");
     return L.join("\n");
   }
 
@@ -1082,19 +1055,17 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const query = journalQuery.trim().toLocaleLowerCase("ru");
     return Object.keys(days).sort().reverse().flatMap(date => {
       const d = days[date], fields = journalFields.filter(([key]) => d[key].trim());
-      if (!fields.length && !d.energy && !d.mood) return [];
+      if (!fields.length) return [];
       if (query && !fields.some(([key]) => d[key].toLocaleLowerCase("ru").includes(query))) return [];
-      const scores = [d.energy ? "Энергия " + d.energy + "/5" : "", d.mood ? "Настроение " + d.mood + "/5" : ""].filter(Boolean).join(" · ");
       return [`<article class="journal-entry">
         <h3><button class="btn" data-act="goto" data-d="${esc(date)}">${esc(fmtLong(date))} ${esc(date.slice(0, 4))}</button></h3>
-        ${scores ? `<p class="meta">${esc(scores)}</p>` : ""}
         ${fields.map(([key, title]) => `<p><strong>${title}</strong> · ${esc(d[key])}</p>`).join("")}
       </article>`];
     }).join("") || `<p class="empty">${query ? "Совпадений нет." : "Записей пока нет."}</p>`;
   }
   function renderJournal() {
     view.innerHTML = `<div style="display:grid;gap:20px">
-      <div class="dayhead"><h2>Дневник</h2><button class="btn primary" data-act="write-journal">Запись на сегодня</button></div>
+      <div class="dayhead"><h2>Заметки</h2><button class="btn primary" data-act="write-journal">Заметка на сегодня</button></div>
       <section class="card">
         <div class="field"><label for="journal-search">Поиск по записям</label><input id="journal-search" type="search" class="report" style="min-height:0" value="${esc(journalQuery)}"></div>
         <div id="journal-entries">${journalEntries()}</div>
@@ -1609,11 +1580,6 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const b = e.target.closest("[data-act]"); if (!b) return;
     const a = b.dataset.act, d = day(cur);
     if (a === "backup") downloadBackup();
-    else if (a === "task-focus" || a === "journal-focus") {
-      const field = document.getElementById(a === "task-focus" ? "new-task" : "f-win");
-      field.scrollIntoView({ block: "center" });
-      field.focus({ preventScroll: true });
-    }
     else if (a === "daily-expense") { expenseDay = cur; location.hash = "money"; }
     else if (a === "open-week") { weekOf = cur; location.hash = "week"; }
     else if (a === "write-journal") { cur = todayIso(); focusJournal = true; location.hash = "today"; }
@@ -1649,7 +1615,6 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       pv.tasks.filter(t => !t.done && !t.moved).forEach(t => { d.tasks.push({ id: uid(), t: t.t, done: false, p: t.p, moved: false }); t.moved = true; });
       save(cur, pv.date); render();
     }
-    else if (a === "scale") { const k = b.dataset.k, v = Number(b.dataset.v); d[k] = d[k] === v ? 0 : v; save(cur); render(); }
     else if (a === "gh-sync") { setStatus("busy", "Синхронизирую…"); sync(false); }
     else if (a === "gh-off") { if (syncJob || connecting) return; GH = null; sha = null; syncBase = null; try { localStorage.removeItem(GHK); } catch {} lsSave(); banner.hidden = false; banner.innerHTML = 'Записи сейчас хранятся только в этом браузере. <a href="#sync">Подключите GitHub</a>, чтобы они были на всех устройствах.'; setStatus("ok", "На этом устройстве"); render(); }
     else if (a === "h-del") { const i = +b.dataset.i, h = holdings[i]; if (!h) return; holdings.splice(i, 1); savePath("portfolio/holdings"); render(); }
@@ -1706,9 +1671,8 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       d[k] = Number.isFinite(v) ? v : null;
       if (k === "englishMin") setHabit("english", d[k] != null && d[k] >= 45);
       if (k === "funMin") setHabit("screen", d[k] != null && d[k] <= 45);
-      const { done, total } = dayScore(cur), pill = document.getElementById("rhythm-pill");
-      pill.textContent = document.getElementById("rhythm-card").textContent = done + " из " + total;
-      pill.closest(".pill").classList.toggle("good", total > 0 && done === total);
+      const { done, total } = dayScore(cur);
+      document.getElementById("rhythm-card").textContent = done + " из " + total;
       save(cur);
     }
     else if (el.dataset.gold) {
@@ -1800,7 +1764,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     render();
     expenseDay = null;
     if (focusJournal && tab === "today") {
-      const field = document.getElementById("f-win");
+      const field = document.getElementById("f-note");
       field.scrollIntoView({ block: "center" });
       field.focus({ preventScroll: true });
     }
