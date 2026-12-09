@@ -390,7 +390,15 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 #view, .col, .card, .card > *, .dayhead > *, .tablewrap { min-width: 0; }
 .grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
 .tablewrap { max-width: 100%; }
-.today-view { display: grid; gap: 20px; }
+.today-view, .compact-page { display: grid; gap: 16px; }
+.sync-page { max-width: 640px; }
+.compact-panel { display: block; }
+.compact-panel > summary { cursor: pointer; font-weight: 600; }
+.compact-panel > summary small { margin-left: 8px; color: var(--muted); font-weight: 400; }
+.compact-panel[open] > summary { margin-bottom: 12px; }
+.compact-panel[open] > :not(summary) + :not(summary) { margin-top: 10px; }
+.compact-panel > .report { display: block; }
+.today-view .grid, .today-view .col { gap: 12px; }
 .sp-add { grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1.3fr) 140px auto; }
 
 @media (max-width: 900px) {
@@ -424,7 +432,8 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   .top-row input { min-width: 0; }
   .tablewrap .pf :is(th, td):first-child { min-width: 76px; max-width: 100px; overflow-wrap: anywhere; }
   dialog.ig { max-height: min(90dvh, 920px); }
-  .today-view { gap: 12px; }
+  .today-view, .compact-page { gap: 12px; }
+  .compact-panel > summary { min-height: 36px; align-content: center; }
 }
 </style>
 </head>
@@ -866,7 +875,6 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       tDone: tasks.filter(t => t.done).length, tTotal: tasks.length,
     };
   }
-  const lvl = (v, good, ok) => v >= good ? "good" : v >= ok ? "warn" : "bad";
 
   // ---------- Отрисовка ----------
   const view = document.getElementById("view");
@@ -887,7 +895,6 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   function renderToday() {
     const d = day(cur), sc = dayScore(cur);
     const isToday = cur === todayIso(), week = weekPlans[weekStart(cur)];
-    const qDay = daysBetween(QUARTER.start, cur) + 1, qLen = daysBetween(QUARTER.start, QUARTER.end);
     const prev = addDays(cur, -1);
     const carry = (days[prev]?.tasks || []).filter(t => !t.done && !t.moved).length;
     const tasks = d.tasks.slice().sort((a, b) => (a.moved - b.moved) || (a.done - b.done) || (b.p - a.p));
@@ -898,7 +905,6 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       <div class="dayhead">
         <div>
           <h2>${esc(fmtLong(cur))}</h2>
-          <div class="sub num">${isToday ? "Сегодня" : (cur < todayIso() ? "Прошедший день" : "Впереди")}${qDay >= 1 && qDay <= qLen ? ` · день ${qDay} из ${qLen} первого квартала` : ""}</div>
         </div>
         <div class="nav">
           <button class="btn" data-act="prev" aria-label="Предыдущий день">←</button>
@@ -908,16 +914,12 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
           <button class="btn" data-act="daily-expense">+ Расход</button>
         </div>
       </div>
-      ${week?.focus ? `<section class="card plan-card plan-summary" aria-labelledby="h-today-week">
-        <div class="card-h"><h3 id="h-today-week">Фокус недели</h3><button class="btn ghost" data-act="open-week">Открыть неделю</button></div>
-        <p>${esc(week.focus)}</p>${week.outcome ? `<p>${esc(week.outcome)}</p>` : ""}
-      </section>` : ""}
       <div class="grid">
         <div class="col">
           <section class="card" aria-labelledby="h-tasks">
-            <div class="card-h"><h3 id="h-tasks">Задачи</h3><span class="meta num">${sc.tDone} из ${sc.tTotal} сделано</span></div>
+            <div class="card-h"><h3 id="h-tasks">Задачи</h3>${sc.tTotal ? `<span class="meta num">${sc.tDone} из ${sc.tTotal}</span>` : ""}</div>
             <form class="add" data-form="task">
-              <input id="new-task" type="text" placeholder="Новая задача и Enter" maxlength="200" autocomplete="off" aria-label="Новая задача">
+              <input id="new-task" type="text" placeholder="Новая задача" maxlength="200" autocomplete="off" aria-label="Новая задача">
               <button class="btn primary" type="submit">Добавить</button>
             </form>
             ${carry ? `<button class="btn" data-act="carry">Перенести невыполненные со вчера: ${carry}</button>` : ""}
@@ -930,11 +932,11 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
                   ${t.done ? "" : `<button class="icon" data-act="tomorrow" data-id="${t.id}" title="Перенести на завтра">на завтра</button>`}
                   <button class="icon" data-act="del" data-id="${t.id}" aria-label="Удалить задачу">✕</button>
                 </span>`}
-              </li>`).join("")}</ul>` : `<p class="empty">Задач пока нет. Красная точка слева от задачи отмечает важную.</p>`}
+              </li>`).join("")}</ul>` : `<p class="empty">Задач пока нет.</p>`}
           </section>
 
-          <section class="card" aria-labelledby="h-top">
-            <div class="card-h"><h3 id="h-top">Три главных дела</h3><span class="meta">сначала они, потом остальное</span></div>
+          <details class="card compact-panel" id="day-priorities">
+            <summary><span>Приоритеты</span>${d.top.some(x => x.t) ? `<small>${d.top.filter(x => x.t && x.d).length} из ${d.top.filter(x => x.t).length}</small>` : ""}</summary>
             <div class="top3">
               ${d.top.map((x, i) => `
                 <div class="top-row ${x.d ? "done" : ""}">
@@ -943,12 +945,17 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
                   <input type="text" id="top-t-${i}" data-top-text="${i}" value="${esc(x.t)}" placeholder="${["Самое важное дело дня", "Второе по важности", "Третье"][i]}" maxlength="140">
                 </div>`).join("")}
             </div>
-          </section>
+          </details>
         </div>
 
         <div class="col">
-          <section class="card" aria-labelledby="h-rhythm">
-            <div class="card-h"><h3 id="h-rhythm">Ритм дня</h3><span class="meta num"><span id="rhythm-card">${sc.done} из ${sc.total}</span> по плану</span></div>
+          <section class="card" aria-labelledby="h-journal">
+            <div class="card-h"><h3 id="h-journal">Рабочие заметки</h3></div>
+            <div class="field"><textarea id="f-note" data-field="note" rows="3" aria-label="Рабочие заметки" placeholder="Решения, ссылки, детали">${esc(d.note)}</textarea></div>
+          </section>
+
+          <details class="card compact-panel" id="day-habits">
+            <summary><span>Привычки</span><small id="rhythm-card">${sc.done} из ${sc.total}</small></summary>
             <div class="habits">
               ${habitsSorted.map(h => {
                 const on = !!d.habits[h.id], pl = planned(h, cur);
@@ -959,13 +966,13 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
                 </div>`;
               }).join("")}
             </div>
-            <p class="hint">Минуты английского от 45 и развлечений до 45 отмечаются сами.</p>
-          </section>
+          </details>
 
-          <section class="card" aria-labelledby="h-journal">
-            <div class="card-h"><h3 id="h-journal">Рабочие заметки</h3></div>
-            <div class="field"><textarea id="f-note" data-field="note" rows="3" aria-label="Рабочие заметки" placeholder="Решения, ссылки, детали">${esc(d.note)}</textarea></div>
-          </section>
+          ${week?.focus ? `<details class="card compact-panel plan-summary" id="day-week-plan">
+            <summary>План недели</summary>
+            <p>${esc(week.focus)}</p>${week.outcome ? `<p>${esc(week.outcome)}</p>` : ""}
+            <button class="btn" data-act="open-week">Открыть неделю</button>
+          </details>` : ""}
         </div>
       </div>
     </div>`;
@@ -975,7 +982,6 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   function renderWeek() {
     const ws = weekStart(weekOf || cur), st = weekStats(ws), we = addDays(ws, 6), t = todayIso();
     const plan = weekPlans[ws];
-    const funTile = st.funDays ? lvl(300 - st.fun, 0, -120) : "";
     const cell = (h, s) => {
       const on = days[s]?.habits[h.id], pl = planned(h, s);
       if (on) return `<span class="dot done" title="Сделано"></span>`;
@@ -985,9 +991,9 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     };
     const notes = st.list.filter(s => days[s]?.note.trim());
     view.innerHTML = `
-    <div style="display:grid;gap:20px">
+    <div class="compact-page">
       <div class="dayhead">
-        <div><h2>Неделя ${esc(fmtShort(ws))} – ${esc(fmtShort(we))}</h2><div class="sub">Цели недели из плана: 3 тренировки, 5 занятий английским, отбой в 23:00 пять дней, развлечения до 5 часов.</div></div>
+        <div><h2>Неделя ${esc(fmtShort(ws))} – ${esc(fmtShort(we))}</h2>${st.tTotal ? `<div class="sub">Задачи: ${st.tDone} из ${st.tTotal}</div>` : ""}</div>
         <div class="nav">
           <button class="btn" data-act="wprev" aria-label="Предыдущая неделя">←</button>
           ${ws === weekStart(t) ? "" : `<button class="btn" data-act="wnow">Эта неделя</button>`}
@@ -997,17 +1003,10 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       <section class="card plan-card" aria-labelledby="h-week-plan">
         <div class="card-h"><h3 id="h-week-plan">План недели</h3></div>
         <div class="field"><label for="week-focus">Фокус недели</label><input id="week-focus" class="report" style="min-height:0" data-week-field="focus" data-week="${ws}" maxlength="180" value="${esc(plan?.focus)}"></div>
-        <div class="field"><label for="week-outcome">Какой результат хочу получить</label><textarea id="week-outcome" class="report" style="min-height:0" rows="2" data-week-field="outcome" data-week="${ws}" maxlength="320">${esc(plan?.outcome)}</textarea></div>
+        <div class="field"><label for="week-outcome">Результат</label><textarea id="week-outcome" class="report" style="min-height:0" rows="2" data-week-field="outcome" data-week="${ws}" maxlength="320">${esc(plan?.outcome)}</textarea></div>
       </section>
-      <div class="tiles">
-        <div class="tile ${lvl(st.workout, 3, 2)}"><span class="k">Тренировки</span><span class="v">${st.workout}<small> из 3</small></span><span class="t">по плану пн, ср, пт</span></div>
-        <div class="tile ${lvl(st.english, 5, 3)}"><span class="k">Английский</span><span class="v">${st.english}<small> из 5</small></span><span class="t num">${st.enMin ? hm(st.enMin) + " за неделю" : "минуты не отмечены"}</span></div>
-        <div class="tile ${lvl(st.sleep, 5, 3)}"><span class="k">Отбой в 23:00</span><span class="v">${st.sleep}<small> из 7</small></span><span class="t">цель: пять дней</span></div>
-        <div class="tile ${funTile}"><span class="k">Развлечения</span><span class="v num">${st.funDays ? (st.fun / 60).toFixed(1).replace(".", ",") : "—"}<small> ч</small></span><span class="t">лимит 5 ч · отмечено дней: ${st.funDays}</span></div>
-        <div class="tile"><span class="k">Задачи</span><span class="v">${st.tDone}<small> из ${st.tTotal}</small></span></div>
-      </div>
-      <section class="card" aria-labelledby="h-wk">
-        <div class="card-h"><h3 id="h-wk">Ритм по дням</h3><span class="meta">нажмите на день, чтобы открыть его</span></div>
+      <details class="card compact-panel" id="week-habits">
+        <summary>Привычки по дням</summary>
         <div class="tablewrap">
           <table class="wk">
             <thead><tr><th scope="col">Привычка</th>${st.list.map(s => `<th scope="col" class="${s === t ? "today" : ""}"><button data-act="goto" data-d="${s}">${DOW[wd(s)]} ${parse(s).getDate()}</button></th>`).join("")}</tr></thead>
@@ -1015,17 +1014,16 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
           </table>
         </div>
         <div class="legend"><span><i class="dot done"></i>сделано</span><span><i class="dot miss"></i>пропущено по плану</span><span><i class="dot plan"></i>впереди по плану</span></div>
-      </section>
-      <div class="grid">
-        <section class="card" aria-labelledby="h-notes">
-          <div class="card-h"><h3 id="h-notes">Заметки за неделю</h3></div>
-          ${notes.length ? `<div class="notes">${notes.map(date => `<div class="note"><span class="d">${DOW[wd(date)]}, ${parse(date).getDate()}</span><p>${esc(days[date].note)}</p></div>`).join("")}</div>` : `<p class="empty">Записей за эту неделю пока нет.</p>`}
-        </section>
-        <section class="card" aria-labelledby="h-rep">
-          <div class="card-h"><h3 id="h-rep">Отчёт за неделю</h3><button class="btn primary" data-act="copy">Скопировать отчёт</button></div>
-          <textarea class="report" id="report" readonly aria-label="Текст отчёта">${esc(reportText(ws, st))}</textarea>
-        </section>
-      </div>
+      </details>
+      ${notes.length ? `<details class="card compact-panel" id="week-notes">
+        <summary><span>Заметки за неделю</span><small>${notes.length}</small></summary>
+        <div class="notes">${notes.map(date => `<div class="note"><span class="d">${DOW[wd(date)]}, ${parse(date).getDate()}</span><p>${esc(days[date].note)}</p></div>`).join("")}</div>
+      </details>` : ""}
+      <details class="card compact-panel" id="week-report">
+        <summary>Отчёт за неделю</summary>
+        <button class="btn" data-act="copy">Скопировать отчёт</button>
+        <textarea class="report" id="report" readonly aria-label="Текст отчёта">${esc(reportText(ws, st))}</textarea>
+      </details>
     </div>`;
   }
 
@@ -1059,12 +1057,12 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       if (query && !fields.some(([key]) => d[key].toLocaleLowerCase("ru").includes(query))) return [];
       return [`<article class="journal-entry">
         <h3><button class="btn" data-act="goto" data-d="${esc(date)}">${esc(fmtLong(date))} ${esc(date.slice(0, 4))}</button></h3>
-        ${fields.map(([key, title]) => `<p><strong>${title}</strong> · ${esc(d[key])}</p>`).join("")}
+        ${fields.map(([key, title]) => `<p>${key === "note" ? "" : `<strong>${title}</strong> · `}${esc(d[key])}</p>`).join("")}
       </article>`];
     }).join("") || `<p class="empty">${query ? "Совпадений нет." : "Записей пока нет."}</p>`;
   }
   function renderJournal() {
-    view.innerHTML = `<div style="display:grid;gap:20px">
+    view.innerHTML = `<div class="compact-page">
       <div class="dayhead"><h2>Заметки</h2><button class="btn primary" data-act="write-journal">Заметка на сегодня</button></div>
       <section class="card">
         <div class="field"><label for="journal-search">Поиск по записям</label><input id="journal-search" type="search" class="report" style="min-height:0" value="${esc(journalQuery)}"></div>
@@ -1076,7 +1074,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   function renderGoals() {
     const t = todayIso(), qLen = daysBetween(QUARTER.start, QUARTER.end);
     const currentPlan = weekPlans[weekStart(t)];
-    const weekButton = currentPlan?.focus || currentPlan?.outcome ? "Открыть план этой недели" : "В план этой недели";
+    const weekButton = currentPlan?.focus || currentPlan?.outcome ? "Открыть план недели" : "В план недели";
     const passed = Math.max(0, Math.min(qLen, daysBetween(QUARTER.start, t) + 1));
     const inQ = Object.keys(days).filter(s => s >= QUARTER.start && s < QUARTER.end);
     const cnt = id => inQ.filter(s => days[s].habits[id]).length;
@@ -1084,10 +1082,9 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const expect = n => Math.round(n * passed / qLen);
     const g = (name, v, goal, note) => `<div class="goal"><div class="row"><span>${name}</span><span>${v} из ${goal}${note ? " · " + note : ""}</span></div><div class="bar"><i style="width:${Math.min(100, v / goal * 100).toFixed(1)}%"></i></div></div>`;
     view.innerHTML = `
-    <div style="display:grid;gap:20px">
-      <div class="dayhead"><div><h2>Цели</h2><div class="sub">Первый квартал: ${esc(fmtShort(QUARTER.start))} – ${esc(fmtShort(QUARTER.end))} ${parse(QUARTER.end).getFullYear()}. Задача квартала: привычки, а не рывок.</div></div></div>
-      <section class="card plan-card" aria-labelledby="h-my-goals">
-        <div class="card-h"><h3 id="h-my-goals">Мои цели</h3></div>
+    <div class="compact-page">
+      <div class="dayhead"><h2 id="h-my-goals">Цели</h2></div>
+      <section class="card" aria-labelledby="h-my-goals">
         <form class="goal-editor" data-form="goal">
           <div class="field"><label for="goal-title">Новая цель</label><input id="goal-title" class="report" style="min-height:0" required maxlength="140"></div>
           <div class="field"><label for="goal-next">Ближайший шаг</label><input id="goal-next" class="report" style="min-height:0" maxlength="200"></div>
@@ -1096,12 +1093,12 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
         ${Object.entries(personalGoals).filter(([, g]) => g).sort(([, a], [, b]) => Number(a.done) - Number(b.done)).map(([id, g]) => `<div class="goal-entry">
           <label><input type="checkbox" data-goal-done="${esc(id)}" ${g.done ? "checked" : ""}> <strong>${esc(g.title)}</strong></label>
           <div class="field"><label for="goal-step-${esc(id)}">Ближайший шаг</label><input id="goal-step-${esc(id)}" class="report" style="min-height:0" data-goal-step="${esc(id)}" maxlength="200" value="${esc(g.next)}"></div>
-          <div class="goal-actions">${g.done ? "" : `<button class="btn" data-act="goal-to-week" data-id="${esc(id)}">${weekButton}</button>`}</div>
+          ${g.done ? "" : `<div class="goal-actions"><button class="btn" data-act="goal-to-week" data-id="${esc(id)}">${weekButton}</button></div>`}
         </div>`).join("")}
       </section>
-      <div class="grid">
-        <section class="card" aria-labelledby="h-q">
-          <div class="card-h"><h3 id="h-q">Квартал в цифрах</h3><span class="meta num">день ${passed} из ${qLen}</span></div>
+      <details class="card compact-panel" id="goals-original-plan">
+        <summary>Квартал и долгосрочный план</summary>
+        <div class="sub">${esc(fmtShort(QUARTER.start))} – ${esc(fmtShort(QUARTER.end))} ${parse(QUARTER.end).getFullYear()}</div>
           ${g("Прошло времени", passed, qLen, "")}
           ${g("Занятия английским", en, QUARTER.english, "к сегодня нужно " + expect(QUARTER.english))}
           ${g("Тренировки", wo, QUARTER.workout, "к сегодня нужно " + expect(QUARTER.workout))}
@@ -1111,13 +1108,10 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
             <li>До 30 ноября провести сессию по личным финансам с Claude.</li>
             <li>Две недели подряд ниже плана: упрощаем план, а не давим дисциплиной.</li>
           </ul>
-        </section>
-        <section class="card" aria-labelledby="h-l">
-          <div class="card-h"><h3 id="h-l">Горизонт 15 лет</h3><span class="meta">от геолога до партнёра</span></div>
+        <h3>Горизонт 15 лет</h3>
           <ol class="ladder">${LADDER.map((s, i) => `<li class="${i === 0 ? "now" : ""}"><div><div class="y num">${s.y}</div><div class="age">${s.age}</div></div><div><div class="role">${s.role}</div><div class="det">${s.det}</div></div></li>`).join("")}</ol>
           <p class="hint">Полный план: <a href="https://claude.ai/artifact/PbcQLVh4N2yaKKvh6YeYeT">ОС Подснежник</a></p>
-        </section>
-      </div>
+      </details>
     </div>`;
   }
 
@@ -1499,8 +1493,8 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 
   function renderSync() {
     view.innerHTML = `
-    <div style="display:grid;gap:20px;max-width:640px">
-      <div class="dayhead"><div><h2>Синхронизация</h2><div class="sub">Записи хранятся в вашем закрытом репозитории GitHub и одинаковы на всех устройствах.</div></div></div>
+    <div class="compact-page sync-page">
+      <h2>Синхронизация</h2>
       <section class="card" aria-labelledby="h-gh">
         <div class="card-h"><h3 id="h-gh">${GH ? "Подключено" : "Подключить GitHub"}</h3><span class="meta">${GH ? esc(GH.owner + "/" + GH.repo) : "один раз на каждом устройстве"}</span></div>
         <form class="mgrid" data-form="gh" style="gap:10px">
@@ -1516,8 +1510,8 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
         <button class="btn" data-act="backup">Скачать записи в JSON</button>
         <p class="hint">Файл содержит личные записи, цели и финансы. Токен GitHub в него не входит.</p>
       </section>
-      <section class="card" aria-labelledby="h-tok">
-        <div class="card-h"><h3 id="h-tok">Как получить токен</h3></div>
+      <details class="card compact-panel" id="sync-token-help">
+        <summary>Как получить токен</summary>
         <ol class="rules">
           <li>Откройте <a href="https://github.com/settings/personal-access-tokens/new">создание токена на GitHub</a>.</li>
           <li>Repository access: Only select repositories, выберите podsnezhnik-data.</li>
@@ -1525,7 +1519,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
           <li>Задайте срок действия токена и вставьте его в поле выше.</li>
         </ol>
         <p class="hint">Токен хранится только в этом браузере и уходит только на api.github.com.</p>
-      </section>
+      </details>
     </div>`;
   }
   async function ghConnect() {
@@ -1566,8 +1560,13 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   }
 
   function render() {
+    const openPanels = Array.from(view.querySelectorAll(".compact-panel[open]"), panel => panel.id);
     document.querySelectorAll(".tabs a").forEach(a => { if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     if (tab === "week") renderWeek(); else if (tab === "goals") renderGoals(); else if (tab === "journal") renderJournal(); else if (tab === "money") renderMoney(); else if (tab === "sync") renderSync(); else renderToday();
+    openPanels.forEach(id => {
+      const panel = document.getElementById(id);
+      if (panel) panel.open = true;
+    });
   }
   const typing = () => { const a = document.activeElement; return a && view.contains(a) && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type !== "checkbox")); };
   let pendingRender = false, focusJournal = false;
