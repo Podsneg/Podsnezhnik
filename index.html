@@ -377,6 +377,13 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 .goal-entry input[type="checkbox"] { width:20px; height:20px; accent-color:var(--accent); }
 .journal-entry + .journal-entry { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
 .journal-entry p { white-space:pre-wrap; overflow-wrap:anywhere; margin:4px 0 0; }
+.book-list { list-style:none; margin:0; padding:0; }
+.book-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; padding:12px 0; }
+.book-row + .book-row { border-top:1px solid var(--line); }
+.book-info { flex:1 1 14rem; min-width:0; overflow-wrap:anywhere; }
+.book-info strong { display:block; }
+.book-info small { color:var(--muted); }
+.book-add { display:grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap:8px; align-items:end; }
 .tablewrap .pf th:first-child, .tablewrap .pf td:first-child {
   position:sticky; left:0; z-index:1; background:var(--surface);
 }
@@ -415,10 +422,12 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     order: 3;
     display: grid;
     width: 100%;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0;
   }
   .tabs a { display: grid; place-items: center; min-height: 44px; padding: 4px 1px; font-size: 13px; }
+  .book-add { grid-template-columns: minmax(0, 1fr); }
+  .book-row select { min-height:44px; }
   #view .nav { flex-wrap: wrap; }
   #view .add input { width: 0; }
   #view :is(input:not([type="checkbox"]), select, textarea), dialog.ig :is(input, select, textarea) { font-size: 16px; }
@@ -457,6 +466,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       <a href="#goals" data-tab="goals">Цели</a>
       <a href="#journal" data-tab="journal">Заметки</a>
       <a href="#money" data-tab="money">Финансы</a>
+      <a href="#library" data-tab="library">Библиотека</a>
     </nav>
     <a class="status num" id="status" data-s="busy" href="#sync" aria-live="polite">Загружаю записи…</a>
   </header>
@@ -506,6 +516,15 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   const days = {};
   const weekPlans = {};
   const personalGoals = {};
+  const books = {};
+  const bookStatuses = { unread: "Не прочитано", reading: "Читаю", read: "Прочитано" };
+  const starterBooks = {
+    gerasimenko: { title: "Финансовый менеджмент — это просто", author: "Алексей Герасименко" },
+    walsh: { title: "Ключевые показатели менеджмента", author: "Кяран Уолш" },
+    evans: { title: "Оценка компаний при слияниях и поглощениях", author: "Фрэнк Эванс, Дэвид Бишоп" },
+    damodaran: { title: "Инвестиционная оценка", author: "Асват Дамодаран" },
+    benninga: { title: "Финансовое моделирование с использованием Excel", author: "Шимон Беннинга" },
+  };
   const clearedDays = new Set();
   const dirty = new Set();
   let cur = todayIso();
@@ -554,7 +573,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   const changedAt = new Map();
   let gen = 0;
   const isBlankDay = d => !d || (!d.tasks.length && !d.top.some(x => x.t || x.d) && !Object.values(d.habits).some(Boolean) && d.englishMin == null && d.funMin == null && !d.energy && !d.mood && !d.win && !d.lesson && !d.blocker && !d.note);
-  const snapshot = () => ({ v: 1, updated: new Date().toISOString(), days: Object.fromEntries(Object.entries(days).filter(([, d]) => !isBlankDay(d))), clearedDays: [...clearedDays], weekPlans, personalGoals, holdings, cash, gold, igoals, money: Object.fromEntries(Object.entries(money).filter(([, m]) => m.inc.some(x => x.a != null) || m.log.length || m.del.length || Object.values(m.exp).some(v => v != null) || m.inv != null)) });
+  const snapshot = () => ({ v: 1, updated: new Date().toISOString(), days: Object.fromEntries(Object.entries(days).filter(([, d]) => !isBlankDay(d))), clearedDays: [...clearedDays], weekPlans, personalGoals, books, holdings, cash, gold, igoals, money: Object.fromEntries(Object.entries(money).filter(([, m]) => m.inc.some(x => x.a != null) || m.log.length || m.del.length || Object.values(m.exp).some(v => v != null) || m.inv != null)) });
   const lsSave = () => { try { localStorage.setItem(LS, JSON.stringify({ ...snapshot(), quotes, idx, idxAt, sha, syncBase, dirty: [...dirty] })); return true; } catch { return false; } };
   const lsLoad = () => { try { return JSON.parse(localStorage.getItem(LS) || "{}"); } catch { return {}; } };
   const normHold = items => Array.isArray(items) ? items.filter(h => h && typeof h.secid === "string").map(h => ({ secid: h.secid, kind: ["share", "bond", "gold"].includes(h.kind) ? h.kind : "share", qty: Number.isFinite(h.qty) ? h.qty : null, avg: Number.isFinite(h.avg) ? h.avg : null })) : [];
@@ -606,6 +625,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     for (const [section, prefix] of [["days", "days/"], ["money", "money/"], ["weekPlans", "week/"], ["personalGoals", "goals/"]]) {
       Object.entries(data[section] || {}).forEach(([key, value]) => paths.set(prefix + key, value));
     }
+    Object.entries(data.books || {}).forEach(([id, book]) => paths.set("books/" + id, book));
     for (const [field, path] of [["holdings", "portfolio/holdings"], ["cash", "cash"], ["gold", "gold"], ["igoals", "igoals"]]) {
       if (Object.hasOwn(data, field)) paths.set(path, data[field]);
     }
@@ -648,6 +668,8 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     } else if (section === "money" || section === "week" || section === "goals") {
       const target = section === "week" ? data.weekPlans : section === "goals" ? data.personalGoals : data.money;
       if (value !== undefined) target[key] = value;
+    } else if (section === "books") {
+      if (value !== undefined) data.books[key] = value;
     } else if (value !== undefined) {
       data[path === "portfolio/holdings" ? "holdings" : path] = value;
     }
@@ -655,11 +677,12 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 
   function reconcile(remote, hasBaseline) {
     const local = pathsFor(snapshot()), upstream = pathsFor(remote), base = pathsFor(syncBase);
-    const result = { days: {}, clearedDays: [], money: {}, weekPlans: {}, personalGoals: {} };
+    const result = { days: {}, clearedDays: [], money: {}, weekPlans: {}, personalGoals: {}, books: Object.create(null) };
     for (const path of new Set([...local.keys(), ...upstream.keys(), ...base.keys(), ...dirty])) {
       const before = base.get(path), mine = local.get(path), theirs = upstream.get(path);
       let value = theirs;
       if (dirty.has(path)) value = mergePath(path, before, mine, theirs);
+      else if (path.startsWith("books/") && theirs === undefined) value = mine;
       else if (!hasBaseline && theirs === undefined && mine !== undefined) value = mine;
       else if (hasBaseline && path.startsWith("days/") && before && theirs === undefined) value = null;
       if (!same(value, theirs)) dirty.add(path); else dirty.delete(path);
@@ -688,6 +711,13 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       if (!/^[a-z0-9-]+$/.test(k) || dirty.has("goals/" + k)) return;
       personalGoals[k] = v ? { title: String(v.title ?? "").slice(0, 140), next: String(v.next ?? "").slice(0, 200), done: !!v.done } : null;
     });
+    for (const [id, book] of Object.entries(data.books || {})) {
+      if (!/^[a-z0-9-]+$/.test(id) || dirty.has("books/" + id)) continue;
+      const title = String(book?.title ?? "").trim().slice(0, 180);
+      const status = Object.hasOwn(bookStatuses, book?.status) ? book.status : "unread";
+      if (Object.hasOwn(starterBooks, id)) books[id] = { status };
+      else if (title) books[id] = { title, author: String(book?.author ?? "").trim().slice(0, 140), status };
+    }
     if (!dirty.has("portfolio/holdings") && Array.isArray(data.holdings)) holdings = normHold(data.holdings);
     if (!dirty.has("gold") && data.gold && typeof data.gold === "object") gold = { g: Number.isFinite(data.gold.g) ? data.gold.g : null, avg: Number.isFinite(data.gold.avg) ? data.gold.avg : null };
     if (!dirty.has("cash") && data.cash && typeof data.cash === "object") cash = { broker: Number.isFinite(data.cash.broker) ? data.cash.broker : null, hand: Number.isFinite(data.cash.hand) ? data.cash.hand : null };
@@ -728,7 +758,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const result = reconcile(remote.data, syncBase !== null);
     const pending = [...dirty];
     dirty.clear();
-    for (const [current, next] of [[days, result.days], [money, result.money], [weekPlans, result.weekPlans], [personalGoals, result.personalGoals]]) {
+    for (const [current, next] of [[days, result.days], [money, result.money], [weekPlans, result.weekPlans], [personalGoals, result.personalGoals], [books, result.books]]) {
       Object.keys(current).forEach(key => { if (!Object.hasOwn(next, key)) delete current[key]; });
     }
     clearedDays.clear();
@@ -1069,6 +1099,31 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
         <div class="field"><label for="journal-search">Поиск по записям</label><input id="journal-search" type="search" class="report" style="min-height:0" value="${esc(journalQuery)}"></div>
         <div id="journal-entries">${journalEntries()}</div>
       </section>
+    </div>`;
+  }
+
+  function renderLibrary() {
+    const catalogue = { ...starterBooks, ...books };
+    const rows = Object.entries(catalogue).map(([id, entry]) => {
+      const { title, author } = starterBooks[id] ?? entry;
+      const status = books[id]?.status ?? "unread";
+      const options = Object.entries(bookStatuses).map(([value, label]) => `<option value="${value}"${value === status ? " selected" : ""}>${label}</option>`).join("");
+      return `<li class="book-row">
+        <div class="book-info"><strong>${esc(title)}</strong>${author ? `<small>${esc(author)}</small>` : ""}</div>
+        <select class="btn" aria-label="Статус книги «${esc(title)}»" data-book-status="${id}">${options}</select>
+      </li>`;
+    }).join("");
+    view.innerHTML = `<div class="compact-page">
+      <div class="dayhead"><h2>Библиотека</h2></div>
+      <section class="card"><ul class="book-list">${rows}</ul></section>
+      <details class="card compact-panel" id="book-add">
+        <summary>Добавить книгу</summary>
+        <form class="book-add" data-form="book">
+          <div class="field"><label for="book-title">Название</label><input id="book-title" class="report" style="min-height:0" maxlength="180" required></div>
+          <div class="field"><label for="book-author">Автор</label><input id="book-author" class="report" style="min-height:0" maxlength="140"></div>
+          <button class="btn primary" type="submit">Добавить</button>
+        </form>
+      </details>
     </div>`;
   }
 
@@ -1569,7 +1624,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   function render() {
     const openPanels = Array.from(view.querySelectorAll(".compact-panel[open]"), panel => panel.id);
     document.querySelectorAll(".tabs a").forEach(a => { if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    if (tab === "week") renderWeek(); else if (tab === "goals") renderGoals(); else if (tab === "journal") renderJournal(); else if (tab === "money") renderMoney(); else if (tab === "sync") renderSync(); else renderToday();
+    if (tab === "week") renderWeek(); else if (tab === "goals") renderGoals(); else if (tab === "journal") renderJournal(); else if (tab === "library") renderLibrary(); else if (tab === "money") renderMoney(); else if (tab === "sync") renderSync(); else renderToday();
     openPanels.forEach(id => {
       const panel = document.getElementById(id);
       if (panel) panel.open = true;
@@ -1642,6 +1697,15 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   });
 
   view.addEventListener("change", e => {
+    const selector = e.target;
+    if (selector.dataset.bookStatus) {
+      const id = selector.dataset.bookStatus;
+      if ((Object.hasOwn(books, id) || Object.hasOwn(starterBooks, id)) && Object.hasOwn(bookStatuses, selector.value)) {
+        books[id] = { ...books[id], status: selector.value };
+        savePath("books/" + id);
+      }
+      return;
+    }
     const el = e.target, d = day(cur);
     if (el.hasAttribute("data-day-picker") && el.value) { cur = el.value; render(); }
     else if (el.dataset.goalDone) {
@@ -1716,6 +1780,17 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   }
 
   view.addEventListener("submit", e => {
+    if (e.target.dataset.form === "book") {
+      e.preventDefault();
+      const title = document.getElementById("book-title").value.trim();
+      if (!title) return;
+      const id = uid();
+      books[id] = { title, author: document.getElementById("book-author").value.trim(), status: "unread" };
+      savePath("books/" + id);
+      render();
+      document.getElementById("book-title").focus();
+      return;
+    }
     if (e.target.dataset.form === "goal") {
       e.preventDefault();
       const title = document.getElementById("goal-title").value.trim();
@@ -1764,7 +1839,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   // ---------- Вкладки ----------
   function route() {
     const h = location.hash.slice(1);
-    tab = ["today", "week", "goals", "journal", "money", "sync"].includes(h) ? h : "today";
+    tab = ["today", "week", "goals", "journal", "money", "library", "sync"].includes(h) ? h : "today";
     const enteringExpense = tab === "money" && expenseDay;
     if (enteringExpense) monthOf = expenseDay.slice(0, 7);
     render();
