@@ -547,14 +547,15 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   const IG_OLD = [100000, 200000, 300000, 500000, 750000, 1000000].join();
   const IG_DEF = [25000, 50000, 100000, 200000, 300000, 500000, 1000000];
   let igoals = { levels: IG_DEF.slice(), period: 10, infl: 6, y: null, c: null };
-  let idx = null, mc = null, idxAt = 0, moexDown = false;
+  let idx = null, mc = null, idxAt = 0, lastIndexAttempt = 0, moexDown = false;
+  const INDEX_INTERVAL = 60 * 60e3, MARKET_POLL = 5 * 60e3;
   const money = {};
   let sha = null, syncBase = null, syncJob = null, connecting = false;
   const changedAt = new Map();
   let gen = 0;
   const isBlankDay = d => !d || (!d.tasks.length && !d.top.some(x => x.t || x.d) && !Object.values(d.habits).some(Boolean) && d.englishMin == null && d.funMin == null && !d.energy && !d.mood && !d.win && !d.lesson && !d.blocker && !d.note);
   const snapshot = () => ({ v: 1, updated: new Date().toISOString(), days: Object.fromEntries(Object.entries(days).filter(([, d]) => !isBlankDay(d))), clearedDays: [...clearedDays], weekPlans, personalGoals, holdings, cash, gold, igoals, money: Object.fromEntries(Object.entries(money).filter(([, m]) => m.inc.some(x => x.a != null) || m.log.length || m.del.length || Object.values(m.exp).some(v => v != null) || m.inv != null)) });
-  const lsSave = () => { try { localStorage.setItem(LS, JSON.stringify({ ...snapshot(), quotes, sha, syncBase, dirty: [...dirty] })); return true; } catch { return false; } };
+  const lsSave = () => { try { localStorage.setItem(LS, JSON.stringify({ ...snapshot(), quotes, idx, idxAt, sha, syncBase, dirty: [...dirty] })); return true; } catch { return false; } };
   const lsLoad = () => { try { return JSON.parse(localStorage.getItem(LS) || "{}"); } catch { return {}; } };
   const normHold = items => Array.isArray(items) ? items.filter(h => h && typeof h.secid === "string").map(h => ({ secid: h.secid, kind: ["share", "bond", "gold"].includes(h.kind) ? h.kind : "share", qty: Number.isFinite(h.qty) ? h.qty : null, avg: Number.isFinite(h.avg) ? h.avg : null })) : [];
   const normMon = (k, o) => {
@@ -825,12 +826,12 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     if (!GH) return;
     try {
       const r = await ghRead(MFILE); if (!r.data) return;
-      // Робот на GitHub кладёт цены и индекс каждые 20 минут: берём их, если они свежее живых
+      // Котировки робота дополняем более свежими котировками из браузера.
       const pt = Date.parse(r.data.pt || "") || 0, live = quotes?.live && liveAt > pt ? quotes.q : null;
       quotes = r.data;
       if (live) Object.assign(quotes.q, live), quotes.live = liveAt; else if (pt) quotes.live = pt;
       const ri = r.data.idx, ra = Date.parse(ri?.at || "") || 0;
-      if (ri?.v > 0 && ra > idxAt) { idx = ri; idxAt = ra; const el = document.getElementById("idx"); if (el) el.outerHTML = idxHtml(); }
+      if (ri?.v > 0 && ra > idxAt) { idx = ri; idxAt = ra; }
       lsSave(); softRender();
     } catch {}
   }
@@ -1348,15 +1349,21 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   }
 
   // ---------- Индекс Мосбиржи и MCFTR ----------
-  const idxHtml = () => idx ? `<span class="idx" id="idx" title="Индекс Мосбиржи, обновляется каждые 30 секунд"><span class="live"></span>IMOEX <b>${nf(idx.v, 2)}</b><span class="${cls(idx.chp)}">${spct(idx.chp / 100)}</span><span>${esc(idx.t)}</span></span>` : `<span class="idx" id="idx"><span class="live"></span>IMOEX <b>…</b></span>`;
+  const idxHtml = () => idx ? `<span class="idx" id="idx" title="Индекс Мосбиржи · обновление раз в час"><span class="live"></span>IMOEX <b>${nf(idx.v, 2)}</b><span class="${cls(idx.chp)}">${spct(idx.chp / 100)}</span><span>${esc(idx.t)}</span></span>` : `<span class="idx" id="idx"><span class="live"></span>IMOEX <b>…</b></span>`;
   async function loadIdx() {
+    const now = Date.now();
+    if (now - idxAt < INDEX_INTERVAL || now - lastIndexAttempt < MARKET_POLL) return;
+    lastIndexAttempt = now;
     try {
       const x = await (await tfetch(`${ISS}/engines/stock/markets/index/boards/SNDX/securities/IMOEX.json?iss.meta=off&iss.only=marketdata&marketdata.columns=CURRENTVALUE,LASTVALUE,LASTCHANGEPRC,UPDATETIME`, { cache: "no-store" })).json();
       const r = x.marketdata.data[0], v = r?.[0] > 0 ? r[0] : r?.[1]; if (!(v > 0)) return;
-      idx = { v, chp: r[0] > 0 ? r[2] ?? 0 : 0, t: r[0] > 0 ? String(r[3] || "").slice(0, 5) : "закрытие" }; idxAt = Date.now(); moexDown = false;
+      idx = { v, chp: r[0] > 0 ? r[2] ?? 0 : 0, t: r[0] > 0 ? String(r[3] || "").slice(0, 5) : "закрытие" };
+      idxAt = Date.now();
+      lsSave();
       const el = document.getElementById("idx"); if (el) el.outerHTML = idxHtml();
-    } catch { moexDown = true; }
+    } catch {}
   }
+  const refreshMarket = () => loadMarket().then(loadIdx);
   const MCK = "podsnezhnik.mcftr";
   async function loadMc() {
     const t = todayIso();
@@ -1496,7 +1503,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     <div class="compact-page sync-page">
       <h2>Синхронизация</h2>
       <section class="card" aria-labelledby="h-gh">
-        <div class="card-h"><h3 id="h-gh">${GH ? "Подключено" : "Подключить GitHub"}</h3><span class="meta">${GH ? esc(GH.owner + "/" + GH.repo) : "один раз на каждом устройстве"}</span></div>
+        <div class="card-h"><h3 id="h-gh">${GH ? "Подключено" : "Подключить GitHub"}</h3><span class="meta">${GH ? "Автоматически · " + esc(GH.owner + "/" + GH.repo) : "один раз на каждом устройстве"}</span></div>
         <form class="mgrid" data-form="gh" style="gap:10px">
           <div class="field"><label for="gh-owner">Логин GitHub</label><input id="gh-owner" class="report" style="min-height:0" value="${esc(GH?.owner || "Podsneg")}" autocomplete="username"></div>
           <div class="field"><label for="gh-repo">Закрытый репозиторий для записей</label><input id="gh-repo" class="report" style="min-height:0" value="${esc(GH?.repo || "podsnezhnik-data")}"></div>
@@ -1556,7 +1563,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     render();
     const ready = document.getElementById("gh-msg");
     if (ready) ready.textContent = ok ? "Первый обмен завершён." : statusEl.textContent;
-    loadMarket(); livePrices();
+    refreshMarket(); livePrices();
   }
 
   function render() {
@@ -1782,6 +1789,8 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const c = lsLoad();
     applyData(c);
     if (c.quotes) quotes = c.quotes;
+    const cachedIndex = c.idx || quotes?.idx;
+    if (cachedIndex?.v > 0) { idx = cachedIndex; idxAt = c.idxAt || Date.parse(cachedIndex.at || "") || 0; }
     if (GH && c.sha) sha = c.sha;
     if (GH && c.syncBase) syncBase = c.syncBase;
     (c.dirty || []).forEach(p => dirty.add(p));
@@ -1793,18 +1802,22 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     banner.innerHTML = 'Записи сейчас хранятся только в этом браузере. <a href="#sync">Подключите GitHub</a>, чтобы они были на всех устройствах.';
     setStatus("ok", "На этом устройстве");
     livePrices();
+    loadIdx();
   } else {
     setStatus("busy", "Синхронизирую…");
-    sync(false).then(() => { loadMarket(); livePrices(); });
+    sync(false).then(() => { refreshMarket(); livePrices(); });
   }
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") { if (Date.now() - lastSync > 15000) sync(true); if (Date.now() - liveAt > 30 * 60e3) { loadMarket(); livePrices(); } }
+    if (document.visibilityState === "visible") {
+      if (Date.now() - lastSync > 15000) sync(true);
+      if (tab === "money" || Date.now() - idxAt >= INDEX_INTERVAL) refreshMarket();
+      if (Date.now() - liveAt > 30 * 60e3) livePrices();
+    }
     else if (dirty.size && GH) { clearTimeout(flushTimer); sync(true); }
   });
   addEventListener("online", () => sync(true));
   setInterval(() => { if (document.visibilityState === "visible") sync(true); }, 60e3);
-  setInterval(() => { if (document.visibilityState === "visible" && tab === "money") { livePrices(); loadMarket(); } }, 5 * 60e3);
-  loadIdx(); setInterval(() => { if (document.visibilityState === "visible" && tab === "money") loadIdx(); }, 30e3);
+  setInterval(() => { if (document.visibilityState === "visible" && tab === "money") { livePrices(); refreshMarket(); } }, MARKET_POLL);
 
   // Переход на новый день, если страница открыта с вечера
   let lastToday = todayIso();
