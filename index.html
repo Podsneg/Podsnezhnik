@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Подснежник</title>
 <meta name="theme-color" content="#eef2f1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1412" media="(prefers-color-scheme: dark)">
@@ -274,7 +274,6 @@ table.pf tfoot td { font-weight: 600; border-top: 1.5px solid var(--ink); }
 .sp-log .it .a { font-weight: 600; font-variant-numeric: tabular-nums; }
 .sp-log .it.new { animation: spNew 1.2s ease; }
 @keyframes spNew { from { background: var(--accent-soft); } to { background: transparent; } }
-@media (max-width: 820px) { .sp-body { grid-template-columns: 1fr; } .sp-add { grid-template-columns: 1fr 1fr; } .sp-add .btn { grid-column: 1 / -1; } }
 
 /* Индекс Мосбиржи */
 .idx { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -355,7 +354,6 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
   .ig-track .fill, .ig-track .you { transition: width .4s ease, left .4s ease; }
 }
 
-@media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
 @media (max-width: 420px) {
   .wrap { padding: 16px 16px 40px; }
   .note { grid-template-columns: 1fr; gap: 2px; }
@@ -384,21 +382,52 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
 .tablewrap .pf th:first-child, .tablewrap .pf td:first-child {
   position:sticky; left:0; z-index:1; background:var(--surface);
 }
-@media (max-width:560px) {
-  .wrap { grid-template-columns:minmax(0, 1fr); }
-  .top, #view, .tabs, #view .col { min-width:0; }
-  #view > div, #view .grid, #view .col, #view .card { grid-template-columns:minmax(0, 1fr); }
-  #view .add input { min-width:0; width:0; flex:1; }
-  #view .dayhead > *, #view .card > * { min-width:0; }
-  #view .nav { flex-wrap:wrap; }
-  .habit { grid-template-columns:auto minmax(0, 1fr) auto; }
-  .habit > * { min-width:0; overflow-wrap:anywhere; }
-  .tabs { width:100%; justify-content:space-between; order:3; overflow-x:auto; }
-  .tabs a { flex:1 0 auto; text-align:center; padding:10px 4px; font-size:13px; }
-  .quick-actions .btn { min-height:42px; }
-  .tablewrap .pf th:first-child, .tablewrap .pf td:first-child {
-    min-width:76px; max-width:100px; overflow-wrap:anywhere;
+.wrap {
+  grid-template-columns: minmax(0, 1fr);
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+  padding-top: max(16px, env(safe-area-inset-top));
+  padding-bottom: max(40px, env(safe-area-inset-bottom));
+}
+#view, .col, .card, .card > *, .dayhead > *, .tablewrap { min-width: 0; }
+.grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.tablewrap { max-width: 100%; }
+.today-view { display: grid; gap: 20px; }
+.sp-add { grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1.3fr) 140px auto; }
+
+@media (max-width: 900px) {
+  .grid, .sp-body { grid-template-columns: minmax(0, 1fr); }
+  .sp-add { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sp-add .btn { grid-column: 1 / -1; }
+}
+
+@media (max-width: 640px) {
+  .wrap { gap: 12px; }
+  .top { gap: 6px 12px; }
+  .status { max-width: 100%; overflow-wrap: anywhere; }
+  .tabs {
+    order: 3;
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
   }
+  .tabs a { display: grid; place-items: center; min-height: 44px; padding: 4px 1px; font-size: 13px; }
+  #view .nav { flex-wrap: wrap; }
+  #view .add input { width: 0; }
+  #view :is(input:not([type="checkbox"]), select, textarea), dialog.ig :is(input, select, textarea) { font-size: 16px; }
+  #view .btn, dialog.ig .btn { min-height: 44px; }
+  .date-picker { min-width: 0; }
+  input[type="date"] { -webkit-appearance: none; appearance: none; }
+  input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+  .card { padding: 14px; }
+  .habit { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .habit label { overflow-wrap: anywhere; }
+  .top-row input { min-width: 0; }
+  .tablewrap .pf :is(th, td):first-child { min-width: 76px; max-width: 100px; overflow-wrap: anywhere; }
+  dialog.ig { max-height: min(90dvh, 920px); }
+  .today-view { gap: 12px; }
+  .today-view > .pills, .today-view .quick-actions [data-act="task-focus"], .today-view .quick-actions [data-act="journal-focus"] { display: none; }
 }
 </style>
 </head>
@@ -871,7 +900,7 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
     const scaleBtns = (k, v) => [1,2,3,4,5].map(n => `<button type="button" data-act="scale" data-k="${k}" data-v="${n}" aria-pressed="${v === n}">${n}</button>`).join("");
 
     view.innerHTML = `
-    <div style="display:grid;gap:20px">
+    <div class="today-view">
       <div class="dayhead">
         <div>
           <h2>${esc(fmtLong(cur))}</h2>
@@ -900,18 +929,6 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
       </section>` : ""}
       <div class="grid">
         <div class="col">
-          <section class="card" aria-labelledby="h-top">
-            <div class="card-h"><h3 id="h-top">Три главных дела</h3><span class="meta">сначала они, потом остальное</span></div>
-            <div class="top3">
-              ${d.top.map((x, i) => `
-                <div class="top-row ${x.d ? "done" : ""}">
-                  <span class="n">${i + 1}</span>
-                  <input type="checkbox" id="top-c-${i}" data-top-check="${i}" ${x.d ? "checked" : ""} aria-label="Сделано: дело ${i + 1}">
-                  <input type="text" id="top-t-${i}" data-top-text="${i}" value="${esc(x.t)}" placeholder="${["Самое важное дело дня", "Второе по важности", "Третье"][i]}" maxlength="140">
-                </div>`).join("")}
-            </div>
-          </section>
-
           <section class="card" aria-labelledby="h-tasks">
             <div class="card-h"><h3 id="h-tasks">Задачи</h3><span class="meta num">${sc.tDone} из ${sc.tTotal} сделано</span></div>
             <form class="add" data-form="task">
@@ -929,6 +946,18 @@ dialog.ig::backdrop { background: rgba(10, 18, 15, .45); backdrop-filter: blur(2
                   <button class="icon" data-act="del" data-id="${t.id}" aria-label="Удалить задачу">✕</button>
                 </span>`}
               </li>`).join("")}</ul>` : `<p class="empty">Задач пока нет. Красная точка слева от задачи отмечает важную.</p>`}
+          </section>
+
+          <section class="card" aria-labelledby="h-top">
+            <div class="card-h"><h3 id="h-top">Три главных дела</h3><span class="meta">сначала они, потом остальное</span></div>
+            <div class="top3">
+              ${d.top.map((x, i) => `
+                <div class="top-row ${x.d ? "done" : ""}">
+                  <span class="n">${i + 1}</span>
+                  <input type="checkbox" id="top-c-${i}" data-top-check="${i}" ${x.d ? "checked" : ""} aria-label="Сделано: дело ${i + 1}">
+                  <input type="text" id="top-t-${i}" data-top-text="${i}" value="${esc(x.t)}" placeholder="${["Самое важное дело дня", "Второе по важности", "Третье"][i]}" maxlength="140">
+                </div>`).join("")}
+            </div>
           </section>
         </div>
 
