@@ -1,0 +1,84 @@
+name: UI mobile smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['index.html', '.github/workflows/ui-mobile.yml']
+permissions:
+  contents: read
+jobs:
+  browser-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Playwright browsers
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Check mobile financial layout and real touch input
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/podsnezhnik-ui.log 2>&1 &
+          curl --retry 6 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8765/ -o /dev/null
+          cd "$RUNNER_TEMP/ui"
+          cat > smoke.cjs <<'JS'
+          const { chromium, webkit, devices } = require('playwright');
+          const assert = require('node:assert/strict');
+          const url = 'http://127.0.0.1:8765/';
+          async function check(browserType, name) {
+            const browser = await browserType.launch();
+            try {
+              const context = await browser.newContext({ ...devices['iPhone 13'], colorScheme:'dark' });
+              const page = await context.newPage();
+              const errors = [];
+              page.on('pageerror', e => errors.push(e.message));
+              await page.goto(url + '#money', {waitUntil:'domcontentloaded'});
+              await page.locator('.finance-page').waitFor();
+              const engine = await page.locator('html').getAttribute('data-scroll-engine');
+              assert.equal(engine, 'lenis-touch', name + ' touch engine');
+              assert.equal(await page.locator('html').getAttribute('data-motion-engine'), 'motion');
+              assert.equal(await page.locator('.finance-page .tile').count(), 4);
+              assert.equal(await page.locator('.finance-page [aria-labelledby=h-pf] input').count(), 2);
+              const geometry = await page.evaluate(() => ({ width:innerWidth, scrollWidth:document.documentElement.scrollWidth, table: getComputedStyle(document.querySelector('.finance-page [aria-labelledby=h-pf] table')).display }));
+              assert.ok(geometry.scrollWidth <= geometry.width + 1, 'Unexpected horizontal overflow: ' + JSON.stringify(geometry));
+              assert.equal(geometry.table,'block');
+              console.log(name + ' finance layout OK', geometry);
+              await page.getByRole('button', {name:'Меню'}).tap();
+              await page.getByRole('link', {name:'День', exact:true}).tap();
+              await page.waitForURL('**/#today');
+              if(name === 'Chromium touch') {
+                const cdp = await context.newCDPSession(page);
+                async function swipe(from, to) {
+                  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:190,y:from}]});
+                  for(let i=1;i<=12;i++) {
+                    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:190,y:from+(to-from)*i/12}]});
+                    await page.waitForTimeout(28);
+                  }
+                  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+                }
+                await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight-innerHeight-100));
+                await page.waitForTimeout(350);
+                await swipe(680,290);
+                await page.waitForURL('**/#week',{timeout:10000});
+                await page.waitForTimeout(900);
+                await page.evaluate(()=>window.scrollTo(0,100));
+                await page.waitForTimeout(350);
+                await swipe(250,650);
+                await page.waitForURL('**/#today',{timeout:10000});
+                console.log('Chromium actual touch swipe down and back OK');
+              } else {
+                await page.locator('#next-chapter').tap();
+                await page.waitForURL('**/#week',{timeout:10000});
+                await page.waitForTimeout(900);
+                await page.locator('#previous-chapter').tap();
+                await page.waitForURL('**/#today',{timeout:10000});
+                console.log('WebKit mobile chapter transitions OK');
+              }
+              assert.deepEqual(errors,[]);
+            } finally { await browser.close(); }
+          }
+          (async()=>{ await check(webkit,'WebKit iPhone'); await check(chromium,'Chromium touch'); })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          node smoke.cjs
