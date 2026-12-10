@@ -650,6 +650,7 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
   .chapter-copy, .chapter-link::before { transform: none; opacity: 1; }
 }
 </style>
+<link rel="stylesheet" href="vendor/lenis.css">
 </head>
 <body>
 <div class="wrap" id="app">
@@ -705,6 +706,8 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
 </dialog>
 <dialog class="ig" id="ig" aria-labelledby="ig-h"><div class="ig-in" id="ig-in"></div></dialog>
 
+<script src="vendor/lenis.min.js"></script>
+<script src="vendor/motion.js"></script>
 <script>
 (() => {
   // ---------- План из «ОС Подснежник» ----------
@@ -1871,6 +1874,7 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
   menuOpen.addEventListener("click", () => {
     siteMenu.showModal();
     siteMenu.scrollTop = 0;
+    animateMotion(siteMenu.querySelector(".menu-inner"), { opacity: [0.4, 1], transform: ["translateX(18px)", "translateX(0px)"] }, .32);
     menuOpen.setAttribute("aria-expanded", "true");
   });
   siteMenu.addEventListener("close", () => menuOpen.setAttribute("aria-expanded", "false"));
@@ -2100,8 +2104,43 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
   const nextChapter = document.getElementById("next-chapter");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   history.scrollRestoration = "manual";
+  // Lenis handles desktop wheel/trackpad input; touch scrolling remains native on iOS.
+  const finePointer = matchMedia("(pointer: fine)");
+  let smoothScroll = null;
+  function setupSmoothScroll() {
+    if (smoothScroll) { smoothScroll.destroy(); smoothScroll = null; }
+    if (!reducedMotion.matches && finePointer.matches && typeof window.Lenis === "function") {
+      try {
+        smoothScroll = new window.Lenis({
+          autoRaf: true, smoothWheel: true, syncTouch: false, lerp: .12,
+          allowNestedScroll: true, stopInertiaOnNavigate: true,
+          prevent: node => !!node.closest?.("dialog, input, textarea, select, [contenteditable], [data-lenis-prevent]")
+        });
+      } catch (error) { console.warn("Lenis:", error); }
+    }
+    document.documentElement.dataset.scrollEngine = smoothScroll ? "lenis" : "native";
+    document.documentElement.dataset.motionEngine = window.Motion && typeof window.Motion.animate === "function" ? "motion" : "native";
+    previousScroll = window.scrollY;
+  }
+  function jumpToScroll(top) {
+    if (smoothScroll) {
+      smoothScroll.resize();
+      smoothScroll.scrollTo(top, { immediate: true, force: true });
+    } else window.scrollTo(0, top);
+  }
+  function animateMotion(element, frames, duration) {
+    if (!element || reducedMotion.matches) return null;
+    if (window.Motion && typeof window.Motion.animate === "function") {
+      try { return window.Motion.animate(element, frames, { duration, ease: [.2, .75, .2, 1] }); }
+      catch (error) { console.warn("Motion:", error); }
+    }
+    return element.animate?.(frames, { duration: duration * 1000, easing: "cubic-bezier(.2,.75,.2,1)" });
+  }
   let chapterPending = false, previousScroll = window.scrollY, scrollFrame = 0;
   let allowScrollAdvance = false, lastWheel = -Infinity;
+  setupSmoothScroll();
+  reducedMotion.addEventListener?.("change", setupSmoothScroll);
+  finePointer.addEventListener?.("change", setupSmoothScroll);
 
   window.addEventListener("wheel", () => {
     const now = performance.now();
@@ -2129,6 +2168,8 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
     if (chapterPending || preview.hidden) return;
     chapterPending = true;
     allowScrollAdvance = false;
+    // Halt residual wheel inertia before switching content.
+    if (smoothScroll) smoothScroll.scrollTo(window.scrollY, { immediate: true, force: true });
     const backward = preview === previousChapter;
     const destination = preview.hash;
     const navigate = () => {
@@ -2136,15 +2177,14 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
       route(backward ? "end" : "start");
     };
     if (!reducedMotion.matches && document.startViewTransition && CSS.supports("selector(:active-view-transition-type(chapter))")) {
-      const finish = () => { chapterPending = false; };
+      const finish = () => { chapterPending = false; allowScrollAdvance = false; };
       document.startViewTransition({ update: navigate, types: [backward ? "chapter-back" : "chapter"] }).finished.then(finish, finish);
     } else {
       navigate();
-      if (!reducedMotion.matches) view.animate(
-        [{ opacity: .35, transform: `translateY(${backward ? -16 : 16}px)` }, { opacity: 1, transform: "none" }],
-        { duration: 460, easing: "cubic-bezier(.2,.75,.2,1)" }
-      );
-      chapterPending = false;
+      const animation = animateMotion(view, { opacity: [.35, 1], transform: [`translateY(${backward ? -18 : 18}px)`, "translateY(0px)"] }, .46);
+      const finish = () => { chapterPending = false; allowScrollAdvance = false; };
+      if (animation) Promise.resolve(animation.finished || animation).then(finish, finish);
+      else finish();
     }
   }
 
@@ -2183,7 +2223,7 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
     updateChapterPreviews();
     const start = view.getBoundingClientRect().top + window.scrollY;
     const offset = position === "end" ? Math.max(0, view.offsetHeight - window.innerHeight) : 0;
-    window.scrollTo(0, start + offset);
+    jumpToScroll(start + offset);
     previousScroll = window.scrollY;
     allowScrollAdvance = false;
     expenseDay = null;
