@@ -2261,9 +2261,12 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
   finePointer.addEventListener?.("change", setupSmoothScroll);
   coarsePointer.addEventListener?.("change", setupSmoothScroll);
 
-  window.addEventListener("wheel", () => {
+  window.addEventListener("wheel", event => {
     const now = performance.now();
-    if (now - lastWheel > 180) allowScrollAdvance = true;
+    if (now - lastWheel > 180) {
+      allowScrollAdvance = true;
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) requestAnimationFrame(() => maybeOpenChapter(event.deltaY));
+    }
     lastWheel = now;
   }, { passive: true });
   window.addEventListener("pointerdown", event => { if (event.pointerType !== "touch") allowScrollAdvance = true; }, { passive: true });
