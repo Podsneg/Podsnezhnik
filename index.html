@@ -649,6 +649,111 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
 @media (prefers-reduced-motion: reduce) {
   .chapter-copy, .chapter-link::before { transform: none; opacity: 1; }
 }
+
+/* Finance — the same alpine visual language, with all original values and controls. */
+:root[data-page="money"] {
+  --bg:#eef4f7; --surface:#f8fbfd; --ink:#162a36; --muted:#526976; --line:#b8cad5;
+  --accent:#a4381b; --accent-soft:#f4ded1; --good:#20785b; --bad:#b23930; --font-display:var(--font-body);
+}
+@media (prefers-color-scheme:dark) {
+  :root[data-page="money"]:not([data-theme="light"]) { --bg:#12222e; --surface:#192e3d; --ink:#f1f4f3; --muted:#b5c6cf; --line:#405c6a; --accent:#ff976f; --accent-soft:#432d23; --good:#8ad8b6; --bad:#ff9c91; }
+}
+:root[data-page="money"][data-theme="dark"] { --bg:#12222e; --surface:#192e3d; --ink:#f1f4f3; --muted:#b5c6cf; --line:#405c6a; --accent:#ff976f; --accent-soft:#432d23; --good:#8ad8b6; --bad:#ff9c91; }
+:root[data-page="money"] .top { background:transparent; min-height:0; padding-bottom:0; }
+:root[data-page="money"] #view { width:100%; margin:0; padding:0; }
+.finance-page { display:grid; grid-template-columns:minmax(0,1fr); gap:0; }
+.finance-page > :not(.dayhead) { width:min(100% - 2 * var(--gutter), var(--content-width) - 2 * var(--gutter)); margin-inline:auto; }
+.finance-page > .dayhead { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:20px; background:linear-gradient(115deg,#102535,#274957); color:#f7fbff; padding:clamp(76px,9vw,122px) max(var(--gutter),calc((100% - var(--content-width)) / 2 + var(--gutter))) clamp(24px,4vw,50px); }
+.finance-page > .dayhead h2 { font:500 clamp(42px,6.5vw,84px)/.95 var(--font-body); letter-spacing:-.065em; }
+.finance-page > .dayhead .sub { color:#dbe8f0; margin-top:12px; font-size:13px; }
+.finance-page > .dayhead .nav { gap:8px; }
+.finance-page > .dayhead :is(.btn,.idx) { background:#173445; color:#f7fbff; border:1px solid #7898aa; border-radius:5px; min-height:44px; }
+.finance-page > .dayhead .ig-mini { color:#d8e4ec; }
+.finance-page .tiles { grid-template-columns:1.35fr 1fr 1fr 1fr; gap:0; margin-top:clamp(18px,3vw,36px); padding:0 0 22px; border-bottom:1px solid var(--line); }
+.finance-page .tile { min-width:0; background:none; border:0; border-right:1px solid var(--line); border-radius:0; padding:12px clamp(12px,2vw,24px); align-content:start; gap:7px; }
+.finance-page .tile:first-child { padding-left:0; }
+.finance-page .tile:last-child { border-right:0; padding-right:0; }
+.finance-page .tile .k { font-size:12px; font-weight:600; letter-spacing:.055em; color:var(--muted); }
+.finance-page .tile :is(.big,.v) { font:600 clamp(24px,3.7vw,45px)/1.1 var(--font-body); letter-spacing:-.06em; overflow-wrap:anywhere; }
+.finance-page .tile:first-child .big { font-size:clamp(30px,4.8vw,60px); }
+.finance-page .tile .t { font-size:12px; line-height:1.45; }
+.finance-page .card { background:transparent; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:clamp(20px,3vw,38px) 0; gap:16px; min-width:0; }
+.finance-page .card-h { gap:10px; flex-wrap:wrap; align-items:center; }
+.finance-page .card-h h3 { font:650 clamp(21px,2.7vw,32px)/1.1 var(--font-body); letter-spacing:-.045em; }
+.finance-page .card-h .meta { color:var(--muted); font-size:12px; }
+.finance-page :is(.btn,input,select) { border-radius:4px; min-height:42px; }
+.finance-page :is(input,select) { background:var(--surface); border-color:var(--line); }
+.finance-page .btn { font-weight:650; }
+.finance-page .btn.primary { color:#fff; background:#1d455d; border-color:#1d455d; }
+.finance-page .sp-top { align-items:end; border-bottom:1px solid var(--line); padding-bottom:16px; }
+.finance-page .sp-top .big { font:600 clamp(30px,4.2vw,48px)/1.1 var(--font-body); letter-spacing:-.06em; }
+.finance-page .sp-body { gap:24px; }
+.finance-page .sp-cats { gap:8px; }
+.finance-page .sp-cat { padding:8px 10px; border-radius:3px; }
+.finance-page .sp-cat .bar { border-radius:2px; }
+.finance-page .sp-cat .bar i { background:#7196ac; }
+.finance-page .sp-cat[aria-pressed="true"] { background:var(--accent-soft); }
+.finance-page .tablewrap { border:1px solid var(--line); border-radius:5px; background:var(--surface); }
+.finance-page table.pf { border-collapse:separate; border-spacing:0; }
+.finance-page table.pf th { padding:13px 10px; background:var(--surface); border-bottom:1px solid var(--line); }
+.finance-page table.pf td { padding:12px 10px; border-top:0; border-bottom:1px solid var(--line); }
+.finance-page table.pf :is(th,td):first-child { padding-left:14px; background:var(--surface); position:sticky; left:0; z-index:1; }
+.finance-page table.pf tfoot td { background:var(--surface); border-top:1px solid var(--ink); border-bottom:0; }
+.finance-page table.pf tbody tr:last-child td { border-bottom:0; }
+.finance-page .alloc { height:14px; border-radius:3px; }
+.finance-page .alloc-legend { font-size:12px; }
+.finance-page > .grid { gap:clamp(16px,3vw,32px); align-items:start; }
+.finance-page > .grid > .card { border-bottom:0; }
+.finance-page > .grid > .card + .card { border-left:1px solid var(--line); padding-left:clamp(12px,2.5vw,28px); }
+.finance-page .pills { gap:6px; }
+.finance-page .pill { border-radius:3px; background:var(--surface); }
+.finance-page .hint,.finance-page .empty { line-height:1.55; }
+@media(max-width:760px) {
+  .finance-page > .dayhead { padding-top:88px; gap:16px; }
+  .finance-page > .dayhead .nav { width:100%; display:flex; flex-wrap:wrap; }
+  .finance-page > .dayhead .ig-btn { width:100%; justify-content:space-between; }
+  .finance-page .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); gap:0; padding-bottom:12px; }
+  .finance-page .tile { padding:14px 10px; border-right:0; border-bottom:1px solid var(--line); }
+  .finance-page .tile:first-child,.finance-page .tile:last-child { grid-column:1/-1; padding-left:0; }
+  .finance-page .tile:nth-child(2) { padding-left:0; border-right:1px solid var(--line); }
+  .finance-page .tile:last-child { border-bottom:0; }
+  .finance-page .tile .v { font-size:27px; }
+  .finance-page .tile:first-child .big { font-size:46px; }
+  .finance-page .card { padding:24px 0; gap:13px; }
+  .finance-page .card-h h3 { font-size:24px; }
+  .finance-page .card-h .nav { flex-wrap:nowrap; gap:4px; }
+  .finance-page .sp-top { align-items:start; }
+  .finance-page .sp-body { gap:12px; }
+  .finance-page .sp-add { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .finance-page .sp-add .btn { grid-column:1/-1; }
+  .finance-page .sp-add input,.finance-page .sp-add select,.finance-page input,.finance-page select { font-size:16px; }
+  .finance-page .addrow { flex-wrap:wrap; }
+  .finance-page .addrow > * { min-width:0; flex:1 1 130px; }
+  .finance-page > .grid { grid-template-columns:minmax(0,1fr); gap:0; }
+  .finance-page > .grid > .card + .card { border-left:0; padding-left:0; border-top:1px solid var(--line); }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) .tablewrap { overflow:visible; border:0; background:transparent; }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) table.pf { display:block; min-width:0!important; width:100%; }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) table.pf thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) table.pf :is(tbody,tfoot) { display:grid; gap:10px; }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) table.pf tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:14px; gap:12px 10px; border:1px solid var(--line); border-radius:5px; background:var(--surface); position:relative; }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) table.pf td { display:flex; flex-direction:column; align-items:flex-start; justify-content:start; text-align:left; border:0; padding:0; min-width:0; max-width:none; white-space:normal; overflow-wrap:anywhere; gap:4px; font-weight:600; }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) table.pf td:first-child { position:static; grid-column:1/-1; padding:0; padding-bottom:8px; border-bottom:1px solid var(--line); max-width:none; gap:0; font-size:17px; }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) table.pf td::before { content:attr(data-label); font-size:11px; color:var(--muted); font-weight:500; }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) table.pf td:not([data-label])::before { display:none; }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) table.pf td input { width:100%!important; max-width:100%; text-align:left; }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) table.pf td:empty { display:none; }
+  .finance-page :is([aria-labelledby="h-pf"],[aria-labelledby="h-out"]) table.pf td:first-child .nm { font-size:12px; }
+  .finance-page [aria-labelledby="h-pf"] table.pf .asset-row td:last-child { position:absolute; top:10px; right:10px; }
+  .finance-page [aria-labelledby="h-pf"] table.pf .asset-row td:first-child { padding-right:32px; }
+  .finance-page [aria-labelledby="h-pf"] table.pf tfoot { margin-top:10px; }
+  .finance-page [aria-labelledby="h-pf"] table.pf tfoot td { background:transparent; }
+}
+@media(pointer:coarse) {
+  .chapter-link { min-height:clamp(250px,55svh,470px); margin-top:28px; }
+  .chapter-link--previous { min-height:clamp(200px,40svh,340px); margin-top:0; }
+  .chapter-link::before { transform:scale(1.04); }
+  .chapter-copy { transform:translateY(calc((1 - var(--reveal,1)) * 18px * var(--chapter-direction,1))); }
+}
 </style>
 <link rel="stylesheet" href="vendor/lenis.css">
 </head>
@@ -1496,7 +1601,7 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
     });
 
     view.innerHTML = `
-    <div style="display:grid;gap:20px">
+    <div class="finance-page">
       <div class="dayhead">
         <div><h2>Финансы</h2>
           <div class="sub num ${stale ? "stale" : ""}">${quotes?.live ? `Цены Мосбиржи на ${new Date(quotes.live).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : "Цены биржи ещё не загружались"}${moexDown && quotes?.live ? " · Мосбиржа не отвечает этому устройству, цены от робота GitHub (раз в 20 минут)" : ""}${updText ? ` · дивиденды обновлены ${esc(updText)}` : ""}${stale && updText ? " · давно" : ""}</div>
@@ -1523,23 +1628,23 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
             <tbody>${P.rows.map(r => {
               const chg = r.p != null && r.pc ? (r.p - r.pc) / r.pc : null;
               const dy = r.p && r.dv.fwd ? r.dv.fwd / r.p : null;
-              return `<tr>
+              return `<tr class="asset-row">
                 <td><span class="tk">${esc(r.h.kind === "gold" ? "Золото" : r.h.secid)}</span><span class="nm">${esc(r.h.kind === "gold" ? "слитки, граммы" : (NAMES[r.h.secid] || r.q?.n || (quotes ? "нет котировки" : "ждёт обновления")))}</span></td>
-                <td><input class="qty" type="number" inputmode="decimal" min="0" step="any" id="hq-${r.i}" data-hf="qty" data-i="${r.i}" value="${r.h.qty ?? ""}" aria-label="Количество ${esc(r.h.secid)}"></td>
-                <td><input type="number" inputmode="decimal" min="0" step="any" id="ha-${r.i}" data-hf="avg" data-i="${r.i}" value="${r.h.avg ?? ""}" aria-label="Средняя цена ${esc(r.h.secid)}"></td>
-                <td>${r.p != null ? nf(r.p, r.p < 100 ? 2 : r.p < 1000 ? 2 : 0) : "—"}</td>
-                <td class="${cls(chg)}">${spct(chg)}</td>
-                <td>${rub(r.val)}</td>
-                <td>${r.val && P.acct ? nf(r.val / P.acct * 100, 1) + " %" : "—"}</td>
-                <td class="${cls(r.pnl)}">${r.cost && r.pnl != null ? spct(r.pnl / r.cost) : "—"}</td>
-                <td>${dy ? nf(dy * 100, 1) + " %" : "—"}</td>
+                <td data-label="Кол-во"><input class="qty" type="number" inputmode="decimal" min="0" step="any" id="hq-${r.i}" data-hf="qty" data-i="${r.i}" value="${r.h.qty ?? ""}" aria-label="Количество ${esc(r.h.secid)}"></td>
+                <td data-label="Средняя, ₽"><input type="number" inputmode="decimal" min="0" step="any" id="ha-${r.i}" data-hf="avg" data-i="${r.i}" value="${r.h.avg ?? ""}" aria-label="Средняя цена ${esc(r.h.secid)}"></td>
+                <td data-label="Цена, ₽">${r.p != null ? nf(r.p, r.p < 100 ? 2 : r.p < 1000 ? 2 : 0) : "—"}</td>
+                <td class="${cls(chg)}" data-label="Сегодня">${spct(chg)}</td>
+                <td data-label="Стоимость">${rub(r.val)}</td>
+                <td data-label="Доля">${r.val && P.acct ? nf(r.val / P.acct * 100, 1) + " %" : "—"}</td>
+                <td class="${cls(r.pnl)}" data-label="Прибыль">${r.cost && r.pnl != null ? spct(r.pnl / r.cost) : "—"}</td>
+                <td data-label="Див. доходн.">${dy ? nf(dy * 100, 1) + " %" : "—"}</td>
                 <td><button class="icon" data-act="h-del" data-i="${r.i}" aria-label="Удалить ${esc(r.h.secid)}">✕</button></td>
               </tr>`; }).join("")}
-              ${[["broker", "На счёте", "свободные деньги у брокера", P.cashB]].map(([k, t, s, v]) => `<tr>
+              ${[["broker", "На счёте", "свободные деньги у брокера", P.cashB]].map(([k, t, s, v]) => `<tr class="cash-row">
                 <td><span class="tk">${t}</span><span class="nm">${s}</span></td>
-                <td colspan="2"><input type="number" inputmode="decimal" min="0" step="any" id="cash-${k}" data-cash="${k}" value="${cash[k] ?? ""}" placeholder="сумма, ₽" style="width:176px" aria-label="${t}, рублей"></td>
-                <td>—</td><td>—</td><td>${v ? rub(v) : "—"}</td><td>${v && P.acct ? nf(v / P.acct * 100, 1) + " %" : "—"}</td><td>—</td><td>—</td><td></td></tr>`).join("")}</tbody>
-            <tfoot><tr><td>Итого</td><td></td><td></td><td></td><td class="${cls(P.day)}">${spct(dayPct)}</td><td>${rub(P.acct)}</td><td>100 %</td><td class="${cls(P.valKnown - P.cost)}">${P.cost ? spct((P.valKnown - P.cost) / P.cost) : "—"}</td><td>${P.val && P.fwd ? nf(P.fwd / TAX / P.val * 100, 1) + " %" : "—"}</td><td></td></tr></tfoot>
+                <td colspan="2" data-label="Сумма, ₽"><input type="number" inputmode="decimal" min="0" step="any" id="cash-${k}" data-cash="${k}" value="${cash[k] ?? ""}" placeholder="сумма, ₽" style="width:176px" aria-label="${t}, рублей"></td>
+                <td data-label="Цена, ₽">—</td><td data-label="Сегодня">—</td><td data-label="Стоимость">${v ? rub(v) : "—"}</td><td data-label="Доля">${v && P.acct ? nf(v / P.acct * 100, 1) + " %" : "—"}</td><td data-label="Прибыль">—</td><td data-label="Див. доходн.">—</td><td></td></tr>`).join("")}</tbody>
+            <tfoot><tr class="total-row"><td>Итого</td><td></td><td></td><td></td><td class="${cls(P.day)}" data-label="Сегодня">${spct(dayPct)}</td><td data-label="Стоимость">${rub(P.acct)}</td><td data-label="Доля">100 %</td><td class="${cls(P.valKnown - P.cost)}" data-label="Прибыль">${P.cost ? spct((P.valKnown - P.cost) / P.cost) : "—"}</td><td data-label="Див. доходн.">${P.val && P.fwd ? nf(P.fwd / TAX / P.val * 100, 1) + " %" : "—"}</td><td></td></tr></tfoot>
           </table>
         </div>
         <form class="addrow" data-form="hold">
@@ -1556,16 +1661,16 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
           <table class="pf" style="min-width:600px">
             <thead><tr><th>Актив</th><th>Количество</th><th>Средняя, ₽</th><th>Цена, ₽</th><th>Сегодня</th><th>Стоимость</th><th>Прибыль</th></tr></thead>
             <tbody>
-              <tr><td><span class="tk">Наличные</span><span class="nm">рубли вне брокерского счёта</span></td>
-                <td colspan="2"><input type="number" inputmode="decimal" min="0" step="any" id="cash-hand" data-cash="hand" value="${cash.hand ?? ""}" placeholder="сумма, ₽" style="width:176px" aria-label="Наличные, рублей"></td>
-                <td>—</td><td>—</td><td>${P.cashH ? rub(P.cashH) : "—"}</td><td>—</td></tr>
-              <tr><td><span class="tk">Золото</span><span class="nm">слитки, граммы · цена биржи за 1 г</span></td>
-                <td><input class="qty" type="number" inputmode="decimal" min="0" step="any" id="gold-g" data-gold="g" value="${gold.g ?? ""}" placeholder="г" aria-label="Золото, граммов"></td>
-                <td><input type="number" inputmode="decimal" min="0" step="any" id="gold-avg" data-gold="avg" value="${gold.avg ?? ""}" placeholder="за 1 г" aria-label="Средняя цена грамма"></td>
-                <td>${P.G.p != null ? nf(P.G.p) : "—"}</td>
-                <td class="${cls(P.G.p != null && P.G.pc ? P.G.p - P.G.pc : 0)}">${P.G.p != null && P.G.pc ? spct((P.G.p - P.G.pc) / P.G.pc) : "—"}</td>
-                <td>${P.G.g ? rub(P.G.val) : "—"}</td>
-                <td class="${cls(P.G.pnl)}">${P.G.pnl != null && P.G.cost ? spct(P.G.pnl / P.G.cost) : "—"}</td></tr>
+              <tr class="cash-row"><td><span class="tk">Наличные</span><span class="nm">рубли вне брокерского счёта</span></td>
+                <td colspan="2" data-label="Сумма, ₽"><input type="number" inputmode="decimal" min="0" step="any" id="cash-hand" data-cash="hand" value="${cash.hand ?? ""}" placeholder="сумма, ₽" style="width:176px" aria-label="Наличные, рублей"></td>
+                <td data-label="Цена, ₽">—</td><td data-label="Сегодня">—</td><td data-label="Стоимость">${P.cashH ? rub(P.cashH) : "—"}</td><td data-label="Прибыль">—</td></tr>
+              <tr class="gold-row"><td><span class="tk">Золото</span><span class="nm">слитки, граммы · цена биржи за 1 г</span></td>
+                <td data-label="Количество"><input class="qty" type="number" inputmode="decimal" min="0" step="any" id="gold-g" data-gold="g" value="${gold.g ?? ""}" placeholder="г" aria-label="Золото, граммов"></td>
+                <td data-label="Средняя, ₽"><input type="number" inputmode="decimal" min="0" step="any" id="gold-avg" data-gold="avg" value="${gold.avg ?? ""}" placeholder="за 1 г" aria-label="Средняя цена грамма"></td>
+                <td data-label="Цена, ₽">${P.G.p != null ? nf(P.G.p) : "—"}</td>
+                <td class="${cls(P.G.p != null && P.G.pc ? P.G.p - P.G.pc : 0)}" data-label="Сегодня">${P.G.p != null && P.G.pc ? spct((P.G.p - P.G.pc) / P.G.pc) : "—"}</td>
+                <td data-label="Стоимость">${P.G.g ? rub(P.G.val) : "—"}</td>
+                <td class="${cls(P.G.pnl)}" data-label="Прибыль">${P.G.pnl != null && P.G.cost ? spct(P.G.pnl / P.G.cost) : "—"}</td></tr>
             </tbody>
           </table>
         </div>
@@ -2104,21 +2209,25 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
   const nextChapter = document.getElementById("next-chapter");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   history.scrollRestoration = "manual";
-  // Lenis handles desktop wheel/trackpad input; touch scrolling remains native on iOS.
+  // Lenis normalizes desktop and modern touch scrolling; legacy iOS uses native momentum.
   const finePointer = matchMedia("(pointer: fine)");
+  const coarsePointer = matchMedia("(pointer: coarse)");
+  const iosMajor = Number((navigator.userAgent.match(/(?:CPU (?:iPhone )?OS|iPhone OS) (\d+)_/) || [])[1] || 0);
+  const modernTouch = () => coarsePointer.matches && (!iosMajor || iosMajor >= 16);
   let smoothScroll = null;
   function setupSmoothScroll() {
     if (smoothScroll) { smoothScroll.destroy(); smoothScroll = null; }
-    if (!reducedMotion.matches && finePointer.matches && typeof window.Lenis === "function") {
+    if (!reducedMotion.matches && (finePointer.matches || modernTouch()) && typeof window.Lenis === "function") {
       try {
         smoothScroll = new window.Lenis({
-          autoRaf: true, smoothWheel: true, syncTouch: false, lerp: .12,
+          autoRaf: true, smoothWheel: true, syncTouch: modernTouch(), lerp: .12,
+          syncTouchLerp: .12, touchInertiaExponent: 1.4, touchMultiplier: 1,
           allowNestedScroll: true, stopInertiaOnNavigate: true,
           prevent: node => !!node.closest?.("dialog, input, textarea, select, [contenteditable], [data-lenis-prevent]")
         });
       } catch (error) { console.warn("Lenis:", error); }
     }
-    document.documentElement.dataset.scrollEngine = smoothScroll ? "lenis" : "native";
+    document.documentElement.dataset.scrollEngine = smoothScroll ? (modernTouch() ? "lenis-touch" : "lenis") : "native";
     document.documentElement.dataset.motionEngine = window.Motion && typeof window.Motion.animate === "function" ? "motion" : "native";
     previousScroll = window.scrollY;
   }
@@ -2138,16 +2247,40 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
   }
   let chapterPending = false, previousScroll = window.scrollY, scrollFrame = 0;
   let allowScrollAdvance = false, lastWheel = -Infinity;
+  let touchActive = false, touchOrigin = null, touchDirection = 0;
   setupSmoothScroll();
   reducedMotion.addEventListener?.("change", setupSmoothScroll);
   finePointer.addEventListener?.("change", setupSmoothScroll);
+  coarsePointer.addEventListener?.("change", setupSmoothScroll);
 
   window.addEventListener("wheel", () => {
     const now = performance.now();
     if (now - lastWheel > 180) allowScrollAdvance = true;
     lastWheel = now;
   }, { passive: true });
-  window.addEventListener("pointerdown", () => { allowScrollAdvance = true; }, { passive: true });
+  window.addEventListener("pointerdown", event => { if (event.pointerType !== "touch") allowScrollAdvance = true; }, { passive: true });
+  window.addEventListener("touchstart", event => {
+    touchActive = true;
+    touchDirection = 0;
+    allowScrollAdvance = false;
+    const p = event.touches[0];
+    const editing = event.target.closest?.("dialog, input, textarea, select, [contenteditable]");
+    touchOrigin = !editing && event.touches.length === 1 && p ? { x:p.clientX, y:p.clientY } : null;
+  }, { passive:true, capture:true });
+  window.addEventListener("touchmove", event => {
+    if (!touchOrigin || event.touches.length !== 1) { touchOrigin = null; touchDirection = 0; return; }
+    const p = event.touches[0], dx=p.clientX-touchOrigin.x, dy=touchOrigin.y-p.clientY;
+    if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)*1.2) touchDirection = Math.sign(dy);
+    else if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy)) { touchOrigin = null; touchDirection = 0; }
+  }, { passive:true, capture:true });
+  window.addEventListener("touchend", event => {
+    if (event.touches.length) return;
+    touchActive = false;
+    allowScrollAdvance = !!touchDirection;
+    if (allowScrollAdvance) requestAnimationFrame(() => maybeOpenChapter(touchDirection));
+    touchOrigin = null;
+  }, { passive:true, capture:true });
+  window.addEventListener("touchcancel", () => { touchActive = false; touchOrigin = null; touchDirection = 0; allowScrollAdvance = false; }, { passive:true, capture:true });
   window.addEventListener("keydown", event => {
     if (["ArrowUp", "PageUp", "Home", "ArrowDown", "PageDown", "End", " "].includes(event.key)) allowScrollAdvance = true;
   });
@@ -2168,24 +2301,27 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
     if (chapterPending || preview.hidden) return;
     chapterPending = true;
     allowScrollAdvance = false;
-    // Halt residual wheel inertia before switching content.
-    if (smoothScroll) smoothScroll.scrollTo(window.scrollY, { immediate: true, force: true });
+    touchDirection = 0;
+    if (smoothScroll) smoothScroll.scrollTo(window.scrollY, { immediate:true, force:true });
     const backward = preview === previousChapter;
     const destination = preview.hash;
-    const navigate = () => {
-      history.pushState(null, "", destination);
-      route(backward ? "end" : "start");
-    };
-    if (!reducedMotion.matches && document.startViewTransition && CSS.supports("selector(:active-view-transition-type(chapter))")) {
-      const finish = () => { chapterPending = false; allowScrollAdvance = false; };
-      document.startViewTransition({ update: navigate, types: [backward ? "chapter-back" : "chapter"] }).finished.then(finish, finish);
-    } else {
-      navigate();
-      const animation = animateMotion(view, { opacity: [.35, 1], transform: [`translateY(${backward ? -18 : 18}px)`, "translateY(0px)"] }, .46);
-      const finish = () => { chapterPending = false; allowScrollAdvance = false; };
-      if (animation) Promise.resolve(animation.finished || animation).then(finish, finish);
-      else finish();
+    const navigate = () => { history.pushState(null, "", destination); route(backward ? "end" : "start"); };
+    const finish = () => { chapterPending = false; allowScrollAdvance = false; };
+    if (reducedMotion.matches) { navigate(); finish(); return; }
+    if (!coarsePointer.matches && document.startViewTransition && CSS.supports("selector(:active-view-transition-type(chapter))")) {
+      document.startViewTransition({ update:navigate, types:[backward ? "chapter-back" : "chapter"] }).finished.then(finish,finish);
+      return;
     }
+    // Avoid capturing a large full-document view transition on mobile Safari.
+    // Fade the outgoing preview, then animate the newly rendered chapter.
+    const enter = () => {
+      preview.style.opacity = "";
+      navigate();
+      const incoming = animateMotion(view,{ opacity:[.4,1], transform:[`translateY(${backward ? -20 : 20}px)`,"translateY(0px)"] },.46);
+      if(incoming) Promise.resolve(incoming.finished || incoming).then(finish,finish); else finish();
+    };
+    const outgoing = animateMotion(preview,{opacity:[1,.6]},.20);
+    if(outgoing) Promise.resolve(outgoing.finished || outgoing).then(enter,enter); else enter();
   }
 
   for (const preview of [previousChapter, nextChapter]) {
@@ -2196,23 +2332,28 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
     });
   }
 
+  function maybeOpenChapter(direction) {
+    if (!direction || touchActive || chapterPending || !allowScrollAdvance || siteMenu.open || igDlg.open) return;
+    const viewport = window.innerHeight;
+    const previous = previousChapter.getBoundingClientRect(), next = nextChapter.getBoundingClientRect();
+    const target = direction < 0 && !previousChapter.hidden && previous.top >= -3 ? previousChapter
+      : direction > 0 && !nextChapter.hidden && next.bottom <= viewport + 3 ? nextChapter : null;
+    if (target && document.activeElement !== target) openChapter(target);
+  }
   window.addEventListener("scroll", () => {
     if (scrollFrame) return;
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = 0;
-      const currentScroll = window.scrollY;
-      const movement = currentScroll - previousScroll;
+      const currentScroll = window.scrollY, movement = currentScroll - previousScroll;
       previousScroll = currentScroll;
-      if (!movement || chapterPending || siteMenu.open || igDlg.open) return;
+      if (chapterPending || siteMenu.open || igDlg.open) return;
       const viewport = window.innerHeight;
       const previous = previousChapter.getBoundingClientRect(), next = nextChapter.getBoundingClientRect();
-      previousChapter.style.setProperty("--reveal", String(Math.min(1, Math.max(0, previous.bottom / (previous.height || 1)))));
-      nextChapter.style.setProperty("--reveal", String(Math.min(1, Math.max(0, (viewport - next.top) / viewport))));
-      const target = movement < 0 && previous.top >= -2 ? previousChapter
-        : movement > 0 && next.bottom <= viewport + 2 ? nextChapter : null;
-      if (allowScrollAdvance && target && document.activeElement !== target) openChapter(target);
+      previousChapter.style.setProperty("--reveal",String(Math.min(1,Math.max(0,previous.bottom/(previous.height||1)))));
+      nextChapter.style.setProperty("--reveal",String(Math.min(1,Math.max(0,(viewport-next.top)/viewport))));
+      if (movement) maybeOpenChapter(movement);
     });
-  }, { passive: true });
+  }, {passive:true});
 
   function route(position = "start") {
     const h = location.hash.slice(1);
