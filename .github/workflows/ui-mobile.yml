@@ -33,13 +33,15 @@ jobs:
           async function check(browserType, name) {
             const browser = await browserType.launch();
             try {
-              const context = await browser.newContext({ ...devices['iPhone 13'], colorScheme:'dark' });
+              const context = await browser.newContext({ ...devices['iPhone 13'], colorScheme:'dark', reducedMotion:'no-preference', userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' });
               const page = await context.newPage();
               const errors = [];
               page.on('pageerror', e => errors.push(e.message));
+              page.on('console', m => { if(m.type() === 'warning') console.log(name + ' warning: ' + m.text()) });
               await page.goto(url + '#money', {waitUntil:'domcontentloaded'});
               await page.locator('.finance-page').waitFor();
               const engine = await page.locator('html').getAttribute('data-scroll-engine');
+              console.log(name, await page.evaluate(() => ({ua:navigator.userAgent, touch:navigator.maxTouchPoints, coarse:matchMedia('(pointer:coarse)').matches, fine:matchMedia('(pointer:fine)').matches, reduced:matchMedia('(prefers-reduced-motion:reduce)').matches, lenis:typeof window.Lenis, scroll:document.documentElement.dataset.scrollEngine})));
               assert.equal(engine, 'lenis-touch', name + ' touch engine');
               assert.equal(await page.locator('html').getAttribute('data-motion-engine'), 'motion');
               assert.equal(await page.locator('.finance-page .tile').count(), 4);
@@ -82,6 +84,6 @@ jobs:
               assert.deepEqual(errors,[]);
             } finally { await browser.close(); }
           }
-          (async()=>{ await check(webkit,'WebKit iPhone'); await check(chromium,'Chromium touch'); })().catch(e=>{console.error(e);process.exitCode=1;});
+          (async()=>{ for (const [browser,name] of [[webkit,'WebKit iPhone'],[chromium,'Chromium touch']]) { try { await check(browser,name); } catch(e) { console.error(name,e); process.exitCode=1; } } })().catch(e=>{console.error(e);process.exitCode=1;});
           JS
           node smoke.cjs
