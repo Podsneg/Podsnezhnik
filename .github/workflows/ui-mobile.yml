@@ -42,7 +42,7 @@ jobs:
               await page.locator('.finance-page').waitFor();
               const engine = await page.locator('html').getAttribute('data-scroll-engine');
               console.log(name, await page.evaluate(() => ({ua:navigator.userAgent, touch:navigator.maxTouchPoints, coarse:matchMedia('(pointer:coarse)').matches, fine:matchMedia('(pointer:fine)').matches, reduced:matchMedia('(prefers-reduced-motion:reduce)').matches, lenis:typeof window.Lenis, scroll:document.documentElement.dataset.scrollEngine})));
-              assert.equal(engine, 'lenis-touch', name + ' touch engine');
+              assert.equal(engine, 'native-touch', name + ' touch engine');
               assert.equal(await page.locator('html').getAttribute('data-motion-engine'), 'motion');
               assert.equal(await page.locator('.finance-page .tile').count(), 4);
               assert.equal(await page.locator('.finance-page [aria-labelledby=h-pf] input').count(), 2);
@@ -67,11 +67,13 @@ jobs:
                 await page.waitForTimeout(350);
                 await swipe(680,290);
                 await page.waitForURL('**/#week',{timeout:10000});
-                await page.waitForTimeout(900);
+                await page.locator('.chapter-transition-layer').waitFor({state:'detached',timeout:5000});
+                await page.waitForTimeout(350);
                 await page.evaluate(()=>window.scrollTo(0,100));
                 await page.waitForTimeout(350);
                 await swipe(250,650);
                 await page.waitForURL('**/#today',{timeout:10000});
+                await page.locator('.chapter-transition-layer').waitFor({state:'detached',timeout:5000});
                 console.log('Chromium actual touch swipe down and back OK');
               } else {
                 await page.locator('#next-chapter').tap();
