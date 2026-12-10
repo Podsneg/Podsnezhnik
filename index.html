@@ -2213,7 +2213,9 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
   const finePointer = matchMedia("(pointer: fine)");
   const coarsePointer = matchMedia("(pointer: coarse)");
   const iosMajor = Number((navigator.userAgent.match(/(?:CPU (?:iPhone )?OS|iPhone OS) (\d+)_/) || [])[1] || 0);
-  const modernTouch = () => coarsePointer.matches && (!iosMajor || iosMajor >= 16);
+  const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const touchDevice = () => coarsePointer.matches || appleTouch || (!finePointer.matches && navigator.maxTouchPoints > 0);
+  const modernTouch = () => touchDevice() && (!iosMajor || iosMajor >= 16);
   let smoothScroll = null;
   function setupSmoothScroll() {
     if (smoothScroll) { smoothScroll.destroy(); smoothScroll = null; }
@@ -2308,7 +2310,7 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
     const navigate = () => { history.pushState(null, "", destination); route(backward ? "end" : "start"); };
     const finish = () => { chapterPending = false; allowScrollAdvance = false; };
     if (reducedMotion.matches) { navigate(); finish(); return; }
-    if (!coarsePointer.matches && document.startViewTransition && CSS.supports("selector(:active-view-transition-type(chapter))")) {
+    if (!touchDevice() && document.startViewTransition && CSS.supports("selector(:active-view-transition-type(chapter))")) {
       document.startViewTransition({ update:navigate, types:[backward ? "chapter-back" : "chapter"] }).finished.then(finish,finish);
       return;
     }
