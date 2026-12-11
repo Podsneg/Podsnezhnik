@@ -42,8 +42,10 @@ jobs:
               await page.locator('.finance-page').waitFor();
               const engine = await page.locator('html').getAttribute('data-scroll-engine');
               console.log(name, await page.evaluate(() => ({ua:navigator.userAgent, touch:navigator.maxTouchPoints, coarse:matchMedia('(pointer:coarse)').matches, fine:matchMedia('(pointer:fine)').matches, reduced:matchMedia('(prefers-reduced-motion:reduce)').matches, lenis:typeof window.Lenis, scroll:document.documentElement.dataset.scrollEngine})));
-              assert.equal(engine, 'native-touch', name + ' touch engine');
-              assert.equal(await page.locator('html').getAttribute('data-motion-engine'), 'motion');
+              assert.equal(engine, 'native', name + ' touch engine');
+              assert.equal(await page.locator('html').getAttribute('data-motion-engine'), 'native');
+              assert.equal(await page.locator('[data-chapter]').count(), 6);
+              assert.equal(await page.locator('.chapter-transition-layer').count(),0);
               assert.equal(await page.locator('.finance-page .tile').count(), 4);
               assert.equal(await page.locator('.finance-page [aria-labelledby=h-pf] input').count(), 2);
               const geometry = await page.evaluate(() => ({ width:innerWidth, scrollWidth:document.documentElement.scrollWidth, table: getComputedStyle(document.querySelector('.finance-page [aria-labelledby=h-pf] table')).display }));
@@ -53,36 +55,37 @@ jobs:
               await page.getByRole('button', {name:'Меню'}).tap();
               await page.getByRole('link', {name:'День', exact:true}).tap();
               await page.waitForURL('**/#today');
+              const week = await page.locator('[data-chapter=week]').elementHandle();
+              const boundary = await week.evaluate(el=>el.getBoundingClientRect().top+scrollY);
+              const vh = await page.evaluate(()=>innerHeight);
+              await page.evaluate(y=>window.scrollTo(0,y),boundary-vh*.65);
+              await page.waitForTimeout(300);
               if(name === 'Chromium touch') {
-                const cdp = await context.newCDPSession(page);
-                async function swipe(from, to) {
+                const cdp=await context.newCDPSession(page);
+                async function swipe(from,to){
                   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:190,y:from}]});
-                  for(let i=1;i<=12;i++) {
-                    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:190,y:from+(to-from)*i/12}]});
-                    await page.waitForTimeout(28);
+                  for(let i=1;i<=18;i++){
+                    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:190,y:from+(to-from)*i/18}]});
+                    await page.waitForTimeout(30);
                   }
                   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
                 }
-                await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight-innerHeight-100));
-                await page.waitForTimeout(350);
-                await swipe(680,290);
+                await swipe(vh*.8,vh*.3);
                 await page.waitForURL('**/#week',{timeout:10000});
-                await page.locator('.chapter-transition-layer').waitFor({state:'detached',timeout:5000});
-                await page.waitForTimeout(350);
-                await page.evaluate(()=>window.scrollTo(0,100));
-                await page.waitForTimeout(350);
-                await swipe(250,650);
+                await page.waitForTimeout(500);
+                await page.evaluate(y=>window.scrollTo(0,y),boundary-vh*.1);
+                await page.waitForTimeout(300);
+                await swipe(vh*.3,vh*.8);
                 await page.waitForURL('**/#today',{timeout:10000});
-                await page.locator('.chapter-transition-layer').waitFor({state:'detached',timeout:5000});
-                console.log('Chromium actual touch swipe down and back OK');
               } else {
-                await page.locator('#next-chapter').tap();
+                await page.evaluate(y=>window.scrollTo(0,y),boundary+80);
                 await page.waitForURL('**/#week',{timeout:10000});
-                await page.waitForTimeout(900);
-                await page.locator('#previous-chapter').tap();
+                await page.evaluate(y=>window.scrollTo(0,y),boundary-vh*.75);
                 await page.waitForURL('**/#today',{timeout:10000});
-                console.log('WebKit mobile chapter transitions OK');
               }
+              assert.equal(await week.evaluate(el=>el.isConnected),true);
+              assert.equal(await page.locator('.chapter-transition-layer').count(),0);
+              console.log(name+' continuous navigation both directions OK');
               assert.deepEqual(errors,[]);
             } finally { await browser.close(); }
           }
