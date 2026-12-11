@@ -765,6 +765,16 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
 }
 </style>
 <link rel="stylesheet" href="vendor/lenis.css">
+<style>
+/* Continuous chapters: native momentum, no transition overlays. */
+html { scroll-behavior:auto !important; scroll-snap-type:none !important; }
+#previous-chapter,#next-chapter,.chapter-transition-layer {display:none!important;}
+#view > .deck-section { display:block; min-width:0; min-height:100svh; background:var(--bg); color:var(--ink); }
+#view > .deck-section > :is(.today-view,.compact-page) {gap:0;}
+.deck-section[data-chapter="money"] { --bg:#eef4f7; --surface:#f8fbfd; --ink:#162a36; --muted:#526976; --line:#b8cad5; --accent:#a4381b; --accent-soft:#f4ded1; --good:#20785b; --bad:#b23930; --font-display:var(--font-body); }
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .deck-section[data-chapter="money"] {--bg:#12222e;--surface:#192e3d;--ink:#f1f4f3;--muted:#b5c6cf;--line:#405c6a;--accent:#ff976f;--accent-soft:#432d23;--good:#8ad8b6;--bad:#ff9c91;}}
+:root[data-theme="dark"] .deck-section[data-chapter="money"] {--bg:#12222e;--surface:#192e3d;--ink:#f1f4f3;--muted:#b5c6cf;--line:#405c6a;--accent:#ff976f;--accent-soft:#432d23;--good:#8ad8b6;--bad:#ff9c91;}
+</style>
 </head>
 <body>
 <div class="wrap" id="app">
@@ -1255,7 +1265,8 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
   }
 
   // ---------- Отрисовка ----------
-  const view = document.getElementById("view");
+  const mainView = document.getElementById("view");
+  let view = mainView;
   const planFor = week => (weekPlans[week] ||= { focus: "", outcome: "" });
 
   function downloadBackup() {
@@ -1996,21 +2007,44 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
     if (e.target === siteMenu || e.target.closest('a[href^="#"]')) siteMenu.close();
   });
 
-  function render() {
-    document.documentElement.dataset.page = tab;
-    const openPanels = Array.from(view.querySelectorAll(".compact-panel[open]"), panel => panel.id);
-    siteMenu.querySelectorAll("[data-tab]").forEach(a => { if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    if (tab === "week") renderWeek(); else if (tab === "goals") renderGoals(); else if (tab === "journal") renderJournal(); else if (tab === "library") renderLibrary(); else if (tab === "money") renderMoney(); else if (tab === "sync") renderSync(); else renderToday();
-    openPanels.forEach(id => {
-      const panel = document.getElementById(id);
-      if (panel) panel.open = true;
-    });
+  const deckIds = ["today","week","goals","journal","money","library"];
+  const deckRenderers = {today:renderToday,week:renderWeek,goals:renderGoals,journal:renderJournal,money:renderMoney,library:renderLibrary};
+  const deckMarkup = new Map();
+  const getChapter = id => mainView.querySelector('[data-chapter="'+id+'"]');
+  function markChapter(id, updateHash=false) {
+    tab=id;
+    document.documentElement.dataset.activePage=id;
+    siteMenu.querySelectorAll('[data-tab]').forEach(a=>{if(a.dataset.tab===id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+    if(updateHash && location.hash !== '#'+id) history.replaceState(null,'','#'+id);
   }
-  const typing = () => { const a = document.activeElement; return a && view.contains(a) && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type !== "checkbox")); };
-  let pendingRender = false, focusJournal = false;
-  const igTyping = () => { const a = document.activeElement; return igDlg.open && igDlg.contains(a) && a.tagName === "INPUT" && a.type !== "range"; };
-  const softRender = () => { if (igDlg.open && !igTyping()) renderIG(); if (typing()) { pendingRender = true; return; } render(); };
-  view.addEventListener("focusout", () => setTimeout(() => { if (pendingRender && !typing()) { pendingRender = false; render(); } }, 0));
+  function render() {
+    const openPanels = [...mainView.querySelectorAll('.compact-panel[open]')].map(p=>p.id);
+    if(tab==='sync') {
+      document.documentElement.dataset.page='sync';
+      deckMarkup.clear(); renderSync(); markChapter('sync');
+    } else {
+      document.documentElement.dataset.page='continuous';
+      const anchor=getChapter(tab), oldTop=anchor?.getBoundingClientRect().top;
+      if(!getChapter('today')) {
+        mainView.replaceChildren(); deckMarkup.clear();
+        for(const id of deckIds) {const el=document.createElement('section');el.className='deck-section';el.dataset.chapter=id;el.id='chapter-'+id;mainView.appendChild(el);}
+      }
+      const box=document.createElement('div');
+      for(const id of deckIds) {
+        try {view=box;deckRenderers[id]();} finally {view=mainView;}
+        const html=box.innerHTML;
+        if(deckMarkup.get(id)!==html) {getChapter(id).innerHTML=html;deckMarkup.set(id,html);}
+      }
+      if(anchor?.isConnected && Number.isFinite(oldTop)){const delta=anchor.getBoundingClientRect().top-oldTop;if(Math.abs(delta)>1) window.scrollBy(0,delta);}
+      markChapter(tab);
+    }
+    for(const id of openPanels){const p=document.getElementById(id);if(p)p.open=true;}
+  }
+  const typing = () => {const a=document.activeElement;return a && mainView.contains(a) && (a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type!=='checkbox'));};
+  let pendingRender=false,focusJournal=false,scrollIdle=0,lastScroll=0;
+  const igTyping=()=>{const a=document.activeElement;return igDlg.open&&igDlg.contains(a)&&a.tagName==='INPUT'&&a.type!=='range';};
+  const softRender=()=>{if(igDlg.open&&!igTyping())renderIG();if(typing()||performance.now()-lastScroll<200){pendingRender=true;return;}pendingRender=false;render();};
+  mainView.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender&&!typing())softRender();},0));
 
   // ---------- Действия ----------
   view.addEventListener("click", e => {
@@ -2212,203 +2246,37 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
     const again = document.getElementById("new-task"); if (again) again.focus();
   });
 
-  // ---------- Разделы ----------
-  const chapterLinks = [...siteMenu.querySelectorAll("[data-tab]")];
-  const previousChapter = document.getElementById("previous-chapter");
-  const nextChapter = document.getElementById("next-chapter");
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  history.scrollRestoration = "manual";
-  // Keep native touch momentum on Safari; only desktop wheel/trackpad uses Lenis.
-  const finePointer = matchMedia("(pointer: fine)");
-  const coarsePointer = matchMedia("(pointer: coarse)");
-  const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const touchDevice = () => coarsePointer.matches || appleTouch || (!finePointer.matches && navigator.maxTouchPoints > 0);
-  let smoothScroll = null;
-  function setupSmoothScroll() {
-    if (smoothScroll) { smoothScroll.destroy(); smoothScroll = null; }
-    if (!reducedMotion.matches && !touchDevice() && finePointer.matches && typeof window.Lenis === "function") {
-      try {
-        smoothScroll = new window.Lenis({
-          autoRaf: true, smoothWheel: true, syncTouch: false, lerp: .12,
-          allowNestedScroll: true, stopInertiaOnNavigate: true,
-          prevent: node => !!node.closest?.("dialog, input, textarea, select, [contenteditable], [data-lenis-prevent]")
-        });
-      } catch (error) { console.warn("Lenis:", error); }
-    }
-    document.documentElement.dataset.scrollEngine = smoothScroll ? "lenis" : touchDevice() ? "native-touch" : "native";
-    document.documentElement.dataset.motionEngine = window.Motion && typeof window.Motion.animate === "function" ? "motion" : "native";
-    previousScroll = window.scrollY;
+  // ---------- Разделы: один непрерывный документ ----------
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  history.scrollRestoration='manual';
+  document.documentElement.dataset.scrollEngine='native';
+  document.documentElement.dataset.motionEngine='native';
+  function animateMotion(el,frames,duration){if(el&&!reducedMotion.matches)return el.animate?.(frames,{duration:duration*1000,easing:'ease-out'});}
+  function currentChapter(){
+    if(tab==='sync'||!getChapter('today')||siteMenu.open||igDlg.open)return;
+    let id='today';const line=innerHeight*.35;
+    for(const key of deckIds){if(getChapter(key).getBoundingClientRect().top<=line)id=key;else break;}
+    if(id!==tab)markChapter(id,true);
   }
-  function jumpToScroll(top) {
-    if (smoothScroll) {
-      smoothScroll.resize();
-      smoothScroll.scrollTo(top, { immediate: true, force: true });
-    } else window.scrollTo(0, top);
+  let scrollFrame=0;
+  window.addEventListener('scroll',()=>{
+    lastScroll=performance.now();
+    if(!scrollFrame)scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;currentChapter();});
+    clearTimeout(scrollIdle);scrollIdle=setTimeout(()=>{if(pendingRender&&!typing())softRender();},220);
+  },{passive:true});
+  function route(){
+    const h=location.hash.slice(1),id=[...deckIds,'sync'].includes(h)?h:'today';
+    const enteringExpense=id==='money'&&expenseDay;
+    if(enteringExpense)monthOf=expenseDay.slice(0,7);
+    tab=id;render();
+    const target=id==='sync'?mainView:getChapter(id);
+    if(target)window.scrollTo(0,target.getBoundingClientRect().top+scrollY);
+    markChapter(id);expenseDay=null;
+    if(focusJournal&&id==='today'){const field=document.getElementById('f-note');field?.scrollIntoView({block:'center'});field?.focus({preventScroll:true});}
+    focusJournal=false;
+    if(enteringExpense){const field=document.getElementById('sp-amt');field?.scrollIntoView({block:'center'});field?.focus({preventScroll:true});}
   }
-  function animateMotion(element, frames, duration) {
-    if (!element || reducedMotion.matches) return null;
-    if (window.Motion && typeof window.Motion.animate === "function") {
-      try { return window.Motion.animate(element, frames, { duration, ease: [.2, .75, .2, 1] }); }
-      catch (error) { console.warn("Motion:", error); }
-    }
-    return element.animate?.(frames, { duration: duration * 1000, easing: "cubic-bezier(.2,.75,.2,1)" });
-  }
-  let chapterPending = false, previousScroll = window.scrollY, scrollFrame = 0;
-  let allowScrollAdvance = false, lastWheel = -Infinity;
-  let touchActive = false, touchOrigin = null, touchDirection = 0;
-  setupSmoothScroll();
-  reducedMotion.addEventListener?.("change", setupSmoothScroll);
-  finePointer.addEventListener?.("change", setupSmoothScroll);
-  coarsePointer.addEventListener?.("change", setupSmoothScroll);
-
-  window.addEventListener("wheel", event => {
-    const now = performance.now();
-    if (now - lastWheel > 180) {
-      allowScrollAdvance = true;
-      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) requestAnimationFrame(() => maybeOpenChapter(event.deltaY));
-    }
-    lastWheel = now;
-  }, { passive: true });
-  window.addEventListener("pointerdown", event => { if (event.pointerType !== "touch") allowScrollAdvance = true; }, { passive: true });
-  window.addEventListener("touchstart", event => {
-    touchActive = true;
-    touchDirection = 0;
-    allowScrollAdvance = false;
-    const p = event.touches[0];
-    const editing = event.target.closest?.("dialog, input, textarea, select, [contenteditable]");
-    touchOrigin = !editing && event.touches.length === 1 && p ? { x:p.clientX, y:p.clientY } : null;
-  }, { passive:true, capture:true });
-  window.addEventListener("touchmove", event => {
-    if (!touchOrigin || event.touches.length !== 1) { touchOrigin = null; touchDirection = 0; return; }
-    const p = event.touches[0], dx=p.clientX-touchOrigin.x, dy=touchOrigin.y-p.clientY;
-    if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)*1.2) touchDirection = Math.sign(dy);
-    else if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy)) { touchOrigin = null; touchDirection = 0; }
-  }, { passive:true, capture:true });
-  window.addEventListener("touchend", event => {
-    if (event.touches.length) return;
-    touchActive = false;
-    allowScrollAdvance = !!touchDirection;
-    if (allowScrollAdvance) requestAnimationFrame(() => maybeOpenChapter(touchDirection));
-    touchOrigin = null;
-  }, { passive:true, capture:true });
-  window.addEventListener("touchcancel", () => { touchActive = false; touchOrigin = null; allowScrollAdvance = !!touchDirection; if (allowScrollAdvance) requestAnimationFrame(() => maybeOpenChapter(touchDirection)); }, { passive:true, capture:true });
-  window.addEventListener("keydown", event => {
-    if (["ArrowUp", "PageUp", "Home", "ArrowDown", "PageDown", "End", " "].includes(event.key)) allowScrollAdvance = true;
-  });
-
-  function updateChapterPreviews() {
-    const index = chapterLinks.findIndex(link => link.dataset.tab === tab);
-    for (const [preview, offset] of [[previousChapter, -1], [nextChapter, 1]]) {
-      const link = index >= 0 ? chapterLinks[index + offset] : null;
-      preview.hidden = !link;
-      if (!link) continue;
-      preview.href = link.hash;
-      preview.querySelector(".chapter-title").textContent = link.firstElementChild.textContent;
-      preview.style.setProperty("--reveal", "0");
-    }
-  }
-
-  function openChapter(preview) {
-    if (chapterPending || preview.hidden) return;
-    chapterPending = true;
-    allowScrollAdvance = false;
-    touchDirection = 0;
-    if (smoothScroll) smoothScroll.scrollTo(window.scrollY, { immediate:true, force:true });
-    const backward = preview === previousChapter;
-    const destination = preview.hash;
-    const navigate = () => { history.pushState(null, "", destination); route(backward ? "end" : "start"); };
-    const finish = () => { chapterPending = false; allowScrollAdvance = false; };
-    if (reducedMotion.matches) { navigate(); finish(); return; }
-    if (!touchDevice() && document.startViewTransition && CSS.supports("selector(:active-view-transition-type(chapter))")) {
-      document.startViewTransition({ update:navigate, types:[backward ? "chapter-back" : "chapter"] }).finished.then(finish,finish);
-      return;
-    }
-    // Hold the already visible chapter cover above the instant layout change.
-    // Slide that single compositor layer away; do not fade, scale or repaint the finance view.
-    const rect = preview.getBoundingClientRect();
-    const cover = document.createElement("div");
-    cover.className = "chapter-transition-layer";
-    cover.setAttribute("aria-hidden", "true");
-    const copy = preview.cloneNode(true);
-    copy.removeAttribute("id"); copy.removeAttribute("href"); copy.setAttribute("tabindex", "-1");
-    copy.classList.add("chapter-transition-copy");
-    copy.style.setProperty("--reveal", "1");
-    copy.style.top = Math.round(Math.min(0, rect.top)) + "px";
-    copy.style.height = Math.ceil(Math.max(rect.height, window.innerHeight)) + "px";
-    cover.appendChild(copy);
-    document.body.appendChild(cover);
-    const complete = () => { cover.remove(); finish(); };
-    requestAnimationFrame(() => {
-      try { navigate(); }
-      catch (error) { complete(); console.error("Chapter navigation:", error); return; }
-      requestAnimationFrame(() => {
-        const animation = cover.animate?.([
-          { transform: "translate3d(0,0,0)" },
-          { transform: `translate3d(0,${backward ? "100%" : "-100%"},0)` }
-        ], { duration: 380, easing: "cubic-bezier(.22,.75,.22,1)", fill: "forwards" });
-        if (animation) animation.finished.then(complete,complete); else complete();
-      });
-    });
-  }
-
-  for (const preview of [previousChapter, nextChapter]) {
-    preview.addEventListener("click", event => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
-      event.preventDefault();
-      openChapter(preview);
-    });
-  }
-
-  function maybeOpenChapter(direction) {
-    if (!direction || touchActive || chapterPending || !allowScrollAdvance || siteMenu.open || igDlg.open) return;
-    const viewport = window.innerHeight;
-    const previous = previousChapter.getBoundingClientRect(), next = nextChapter.getBoundingClientRect();
-    const edge = touchDevice() ? 64 : 3;
-    const target = direction < 0 && !previousChapter.hidden && previous.top >= -edge ? previousChapter
-      : direction > 0 && !nextChapter.hidden && next.bottom <= viewport + edge ? nextChapter : null;
-    if (target && document.activeElement !== target) openChapter(target);
-  }
-  window.addEventListener("scroll", () => {
-    if (scrollFrame) return;
-    scrollFrame = requestAnimationFrame(() => {
-      scrollFrame = 0;
-      const currentScroll = window.scrollY, movement = currentScroll - previousScroll;
-      previousScroll = currentScroll;
-      if (chapterPending || siteMenu.open || igDlg.open) return;
-      const viewport = window.innerHeight;
-      const previous = previousChapter.getBoundingClientRect(), next = nextChapter.getBoundingClientRect();
-      previousChapter.style.setProperty("--reveal",String(Math.min(1,Math.max(0,previous.bottom/(previous.height||1)))));
-      nextChapter.style.setProperty("--reveal",String(Math.min(1,Math.max(0,(viewport-next.top)/viewport))));
-      if (movement) maybeOpenChapter(movement);
-    });
-  }, {passive:true});
-
-  function route(position = "start") {
-    const h = location.hash.slice(1);
-    tab = ["today", "week", "goals", "journal", "money", "library", "sync"].includes(h) ? h : "today";
-    const enteringExpense = tab === "money" && expenseDay;
-    if (enteringExpense) monthOf = expenseDay.slice(0, 7);
-    render();
-    updateChapterPreviews();
-    const start = view.getBoundingClientRect().top + window.scrollY;
-    const offset = position === "end" ? Math.max(0, view.offsetHeight - window.innerHeight) : 0;
-    jumpToScroll(start + offset);
-    previousScroll = window.scrollY;
-    allowScrollAdvance = false;
-    expenseDay = null;
-    if (focusJournal && tab === "today") {
-      const field = document.getElementById("f-note");
-      field.scrollIntoView({ block: "center" });
-      field.focus({ preventScroll: true });
-    }
-    focusJournal = false;
-    if (enteringExpense) {
-      const field = document.getElementById("sp-amt");
-      field.scrollIntoView({ block: "center" });
-      field.focus({ preventScroll: true });
-    }
-  }
-  window.addEventListener("hashchange", route);
+  window.addEventListener('hashchange',route);
 
   // ---------- Загрузка ----------
   const banner = document.getElementById("banner");
@@ -2437,7 +2305,7 @@ html:active-view-transition-type(chapter-back)::view-transition-new(root) {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       if (Date.now() - lastSync > 15000) sync(true);
-      if (tab === "money" || Date.now() - idxAt >= INDEX_INTERVAL) refreshMarket();
+      if (Date.now() - idxAt >= INDEX_INTERVAL || tab === "money") refreshMarket();
       if (Date.now() - liveAt > 30 * 60e3) livePrices();
     }
     else if (dirty.size && GH) { clearTimeout(flushTimer); sync(true); }
